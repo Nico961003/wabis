@@ -23,7 +23,7 @@ import {
   restoreProduct,
 } from "./api";
 import avatarImage from "./assets/karyoly-avatar.webp";
-import qrImage from "./assets/instagram-qr.webp";
+import qrImage from "./assets/instagram-qr.svg";
 
 function SunIcon() {
   return (
@@ -211,7 +211,7 @@ function Home() {
         </div>
         <a className="qr-badge" href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Abrir Instagram @karyolyshop">
           <span className="qr-badge-card">
-            <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={380} height={380} />
+            <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={380} height={442} />
           </span>
           <span className="qr-badge-caption">Escanéame y síguenos ✦</span>
         </a>

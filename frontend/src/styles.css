@@ -67,7 +67,7 @@ footer { color: #9c8576; font-size: .8rem; padding: 2rem clamp(1.25rem, 5vw, 5re
 .qr-badge:hover { transform: translateY(-6px); }
 .qr-badge-card { background: #fff; border-radius: 2rem; box-shadow: 0 25px 50px rgba(79, 20, 80, .35), 0 0 0 6px rgba(255,255,255,.35); display: block; padding: 1.1rem; position: relative; }
 .qr-badge-card::before { background: var(--ig-gradient); border-radius: 2.4rem; content: ""; filter: blur(22px); inset: -10px; opacity: .55; position: absolute; z-index: -1; }
-.qr-badge-card img { display: block; height: auto; max-width: 100%; width: 380px; }
+.qr-badge-card img { display: block; height: auto; max-width: 100%; width: 340px; }
 .qr-badge-caption { background: rgba(255,255,255,.2); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.4); border-radius: 999px; color: #fff; font-size: .85rem; font-weight: 700; letter-spacing: .02em; padding: .45rem 1rem; }
 
 .catalog-toolbar { align-items: end; display: flex; justify-content: space-between; margin-bottom: 1.5rem; }.catalog-toolbar h2 { font-size: 2.2rem; letter-spacing: -.06em; margin: .4rem 0 0; }
@@ -157,7 +157,7 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
   .hero { gap: 2rem; grid-template-columns: 1fr; margin: 1.5rem 0 3rem; min-height: auto; text-align: center; }
   .hero p:not(.eyebrow) { margin-inline: auto; }
   .qr-badge-card { padding: .8rem; }
-  .qr-badge-card img { width: min(78vw, 340px); }
+  .qr-badge-card img { width: min(72vw, 300px); }
   .catalog-toolbar { align-items: start; flex-direction: column; gap: 1rem; }
   .filter-bar { flex-direction: column; align-items: stretch; }
   .product-grid { grid-template-columns: repeat(2, 1fr); }
