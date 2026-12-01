@@ -453,7 +453,6 @@ function ProductDetailPage() {
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
               />
-              <p className="video-hint">Activa el sonido desde los controles del video.</p>
             </div>
           )}
           {product.images.length ? (

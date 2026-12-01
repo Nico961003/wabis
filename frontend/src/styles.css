@@ -105,7 +105,6 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
 .detail-gallery img, .product-image.large { aspect-ratio: 1; border-radius: 1rem; object-fit: cover; width: 100%; }
 .detail-video { aspect-ratio: 9 / 16; background: #17110e; border-radius: 1rem; grid-column: 1 / -1; overflow: hidden; position: relative; width: min(100%, 420px); }
 .detail-video iframe { border: 0; height: 100%; width: 100%; }
-.video-hint { background: rgba(23,17,14,.8); bottom: 0; color: #fff; font-size: .75rem; left: 0; margin: 0; padding: .55rem .75rem; position: absolute; right: 0; }
 .detail-copy { padding-top: 3rem; }
 .detail-copy h1 { font-size: clamp(2.5rem, 6vw, 5rem); letter-spacing: -.08em; line-height: .95; margin: .6rem 0 1rem; }
 .price { color: var(--accent-teal); font-size: 1.4rem; font-weight: 700; }
