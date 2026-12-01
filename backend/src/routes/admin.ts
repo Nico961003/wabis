@@ -11,6 +11,7 @@ import { updateInventory } from "../services/inventory.js";
 import { recordAudit } from "../services/audit.js";
 import { MAX_PRODUCT_IMAGES, countProductImages, saveProductImages } from "../services/images.js";
 import { captureVideoFrames } from "../services/videoCapture.js";
+import { isAllowedVideoHost, normalizeVideoUrl } from "../services/videoUrl.js";
 
 const VIDEO_CAPTURE_COUNT = 4;
 
@@ -124,10 +125,19 @@ const externalVideoUrl = z
   .string()
   .url()
   .max(1000)
-  .refine((value) => {
-    const hostname = new URL(value).hostname.toLowerCase();
-    return ["tiktok.com", "www.tiktok.com", "instagram.com", "www.instagram.com"].includes(hostname);
-  }, "El video debe ser un enlace de TikTok o Instagram.");
+  .refine(isAllowedVideoHost, "El video debe ser un enlace de TikTok o Instagram.")
+  .transform(async (value, ctx) => {
+    try {
+      return await normalizeVideoUrl(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: error instanceof Error ? error.message : "Enlace de video inválido.",
+        input: value,
+      });
+      return z.NEVER;
+    }
+  });
 
 const productSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -141,7 +151,7 @@ const productSchema = z.object({
 
 adminRouter.post("/products", async (req, res, next) => {
   try {
-    const body = productSchema.parse(req.body);
+    const body = await productSchema.parseAsync(req.body);
     const productId = db.transaction(() => {
       const result = db
         .prepare(
@@ -211,10 +221,10 @@ adminRouter.post("/products/:id/video-captures", async (req, res, next) => {
   }
 });
 
-adminRouter.patch("/products/:id", (req, res, next) => {
+adminRouter.patch("/products/:id", async (req, res, next) => {
   try {
     const id = z.coerce.number().int().positive().parse(req.params.id);
-    const body = productSchema.partial().parse(req.body);
+    const body = await productSchema.partial().parseAsync(req.body);
     const current = db.prepare("SELECT * FROM products WHERE id = ? AND deleted_at IS NULL").get(id) as
       | {
           name: string;
