@@ -26,6 +26,10 @@ export function login(username: string, password: string): Promise<{ authenticat
   return request("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
 }
 
+export function getSession(): Promise<{ authenticated: boolean; username?: string }> {
+  return request<{ authenticated: boolean; username?: string }>("/auth/me").catch(() => ({ authenticated: false }));
+}
+
 export function getAdminProducts(): Promise<Paginated<ProductSummary>> {
   return request("/admin/products");
 }

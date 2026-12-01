@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
@@ -14,6 +14,7 @@ import {
   getProduct,
   getProducts,
   getCsrfToken,
+  getSession,
   login,
   setProductStatus,
   updateInventory,
@@ -66,7 +67,13 @@ function ThemeToggle() {
   );
 }
 
+const AuthContext = createContext<{ authenticated: boolean; setAuthenticated: (value: boolean) => void }>({
+  authenticated: false,
+  setAuthenticated: () => undefined,
+});
+
 function Layout({ children }: { children: React.ReactNode }) {
+  const { authenticated } = useContext(AuthContext);
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -74,15 +81,17 @@ function Layout({ children }: { children: React.ReactNode }) {
           Wabis<span>.</span>
         </Link>
         <nav>
-          <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : undefined)}>
+          <NavLink to="/catalogo" className={({ isActive }) => (isActive ? "active" : undefined)}>
             Catálogo
           </NavLink>
           <NavLink to="/admin" end className={({ isActive }) => (isActive ? "active" : undefined)}>
             Admin
           </NavLink>
-          <NavLink to="/admin/avanzado" className={({ isActive }) => (isActive ? "active" : undefined)}>
-            Gestión avanzada
-          </NavLink>
+          {authenticated && (
+            <NavLink to="/admin/avanzado" className={({ isActive }) => (isActive ? "active" : undefined)}>
+              Gestión avanzada
+            </NavLink>
+          )}
           <ThemeToggle />
         </nav>
       </header>
@@ -177,28 +186,9 @@ function SearchIcon() {
   );
 }
 
-function Catalog() {
-  const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [search, setSearch] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [sort, setSort] = useState("");
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (minPrice) params.set("minPrice", minPrice);
-    if (maxPrice) params.set("maxPrice", maxPrice);
-    if (sort) params.set("sort", sort);
-    params.set("page", String(page));
-    getProducts(params)
-      .then((data) => setProducts(data.items))
-      .catch((reason: Error) => setError(reason.message))
-      .finally(() => setLoading(false));
-  }, [search, minPrice, maxPrice, sort, page]);
+const PAGE_SIZE = 6;
+
+function Home() {
   return (
     <section className="catalog-page">
       <div className="hero">
@@ -209,6 +199,45 @@ function Catalog() {
         </div>
         <div className="hero-shape">W</div>
       </div>
+    </section>
+  );
+}
+
+function Catalog() {
+  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [search, setSearch] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [sort, setSort] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (minPrice) params.set("minPrice", minPrice);
+    if (maxPrice) params.set("maxPrice", maxPrice);
+    if (sort) params.set("sort", sort);
+    params.set("page", String(page));
+    params.set("pageSize", String(PAGE_SIZE));
+    let ignore = false;
+    getProducts(params)
+      .then((data) => {
+        if (ignore) return;
+        setProducts(data.items);
+        setTotalPages(data.totalPages);
+      })
+      .catch((reason: Error) => !ignore && setError(reason.message))
+      .finally(() => !ignore && setLoading(false));
+    return () => {
+      ignore = true;
+    };
+  }, [search, minPrice, maxPrice, sort, page]);
+  useEffect(() => setPage(1), [search, minPrice, maxPrice]);
+  return (
+    <section className="catalog-page">
       <div className="catalog-toolbar">
         <div>
           <p className="eyebrow">Catálogo</p>
@@ -273,16 +302,29 @@ function Catalog() {
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
-      {products.length > 0 && (
-        <div className="pagination">
+      {totalPages > 1 && (
+        <nav className="pagination" aria-label="Paginación del catálogo">
           <button className="ghost-button" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
             Anterior
           </button>
-          <span>Página {page}</span>
-          <button className="ghost-button" onClick={() => setPage((value) => value + 1)}>
+          {Array.from({ length: totalPages }, (_, index) => index + 1).map((number) => (
+            <button
+              key={number}
+              className={number === page ? "button" : "ghost-button"}
+              aria-current={number === page ? "page" : undefined}
+              onClick={() => setPage(number)}
+            >
+              {number}
+            </button>
+          ))}
+          <button
+            className="ghost-button"
+            disabled={page === totalPages}
+            onClick={() => setPage((value) => value + 1)}
+          >
             Siguiente
           </button>
-        </div>
+        </nav>
       )}
     </section>
   );
@@ -300,7 +342,7 @@ function ProductDetailPage() {
   if (!product) return <p className="notice">Cargando producto...</p>;
   return (
     <section className="detail-page">
-      <Link className="back-link" to="/">
+      <Link className="back-link" to="/catalogo">
         ← Volver al catálogo
       </Link>
       <div className="detail-grid">
@@ -347,7 +389,7 @@ function ProductDetailPage() {
 }
 
 function Admin() {
-  const [authenticated, setAuthenticated] = useState(false);
+  const { authenticated, setAuthenticated } = useContext(AuthContext);
   const [username, setUsername] = useState("Admin");
   const [password, setPassword] = useState("");
   const [products, setProducts] = useState<ProductSummary[]>([]);
@@ -363,14 +405,17 @@ function Admin() {
     getAdminProducts()
       .then((result) => setProducts(result.items))
       .catch(() => setAuthenticated(false));
+  useEffect(() => {
+    if (!authenticated) return;
+    void getCsrfToken().then(setCsrf);
+    void load();
+  }, [authenticated]);
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
       await login(username, password);
-      setCsrf(await getCsrfToken());
       setAuthenticated(true);
       setPassword("");
-      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo iniciar sesión.");
     }
@@ -478,7 +523,7 @@ function Admin() {
             Iniciar sesión
           </button>
         </form>
-        <Link className="back-link" to="/">
+        <Link className="back-link" to="/catalogo">
           ← Volver al catálogo
         </Link>
       </section>
@@ -643,7 +688,7 @@ function Admin() {
           </div>
         </div>
       )}
-      <Link className="back-link" to="/">
+      <Link className="back-link" to="/catalogo">
         ← Volver al catálogo
       </Link>
     </section>
@@ -733,14 +778,21 @@ function AdminAdvanced() {
 }
 
 export default function App() {
+  const [authenticated, setAuthenticated] = useState(false);
+  useEffect(() => {
+    void getSession().then((session) => setAuthenticated(session.authenticated));
+  }, []);
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<Catalog />} />
+    <AuthContext.Provider value={{ authenticated, setAuthenticated }}>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/catalogo" element={<Catalog />} />
         <Route path="/producto/:id" element={<ProductDetailPage />} />
         <Route path="/admin" element={<Admin />} />
-        <Route path="/admin/avanzado" element={<AdminAdvanced />} />
-      </Routes>
-    </Layout>
+          <Route path="/admin/avanzado" element={<AdminAdvanced />} />
+        </Routes>
+      </Layout>
+    </AuthContext.Provider>
   );
 }

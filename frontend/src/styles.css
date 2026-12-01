@@ -118,7 +118,7 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
 .history-panel { border-top: 1px solid var(--border-soft); margin-top: 2rem; padding-top: 1rem; }
 .history-row { display: flex; justify-content: space-between; padding: .55rem 0; }
 .history-row small, .admin-row small { color: #9c8576; display: block; font-size: .75rem; }
-.pagination { align-items: center; display: flex; gap: 1rem; justify-content: center; margin: 2rem 0; }
+.pagination { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin: 2rem 0; }
 .create-form { background: var(--surface); border-radius: 1rem; display: grid; gap: .7rem; padding: 1.2rem; }
 .create-form h3 { margin: 0; }
 .create-form textarea { border: 1px solid var(--border-soft); border-radius: .7rem; min-height: 80px; padding: .8rem; resize: vertical; }
