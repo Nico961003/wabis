@@ -9,7 +9,6 @@ productsRouter.get("/", (req, res) => {
     publicOnly: true,
     search: typeof req.query.search === "string" ? req.query.search : undefined,
     category: typeof req.query.category === "string" ? req.query.category : undefined,
-    color: typeof req.query.color === "string" ? req.query.color : undefined,
     size: typeof req.query.size === "string" ? req.query.size : undefined,
     minPrice: typeof req.query.minPrice === "string" ? Number(req.query.minPrice) : undefined,
     maxPrice: typeof req.query.maxPrice === "string" ? Number(req.query.maxPrice) : undefined,

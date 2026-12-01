@@ -10,12 +10,6 @@ export interface ProductImage {
   sortOrder: number;
 }
 
-export interface ProductColor {
-  id: number;
-  name: string;
-  hex: string | null;
-}
-
 export interface ProductSize {
   id: number;
   name: string;
@@ -25,14 +19,11 @@ export interface ProductVariant {
   id: number;
   name: string;
   price: number | null;
-  colors: ProductColor[];
 }
 
 export interface InventoryItem {
   id: number;
-  colorId: number;
   sizeId: number | null;
-  colorName: string;
   sizeName: string | null;
   quantity: number;
   isSoldOut: boolean;
@@ -48,7 +39,6 @@ export interface ProductSummary {
   categories: string[];
   images: ProductImage[];
   videoUrl: string | null;
-  colors: ProductColor[];
   sizes: ProductSize[];
 }
 

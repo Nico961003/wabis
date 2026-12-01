@@ -32,13 +32,13 @@ describe("public API", () => {
     const zero = await agent
       .put("/api/admin/products/1/inventory")
       .set("x-csrf-token", csrf)
-      .send({ colorId: 1, sizeId: null, quantity: 0 });
+      .send({ sizeId: null, quantity: 0 });
     expect(zero.status).toBe(200);
     expect(zero.body.availability).toBe("sold_out");
     const positive = await agent
       .put("/api/admin/products/1/inventory")
       .set("x-csrf-token", csrf)
-      .send({ colorId: 1, sizeId: null, quantity: 2 });
+      .send({ sizeId: null, quantity: 2 });
     expect(positive.status).toBe(200);
     expect(positive.body.availability).toBe("available");
   });
@@ -78,20 +78,20 @@ describe("public API", () => {
       .send({ name: "Flujo de prueba Wabis", description: "Producto creado en integración.", price: 350 });
     expect(created.status).toBe(201);
     const productId = created.body.id as number;
-    const color = await agent
-      .post(`/api/admin/products/${productId}/colors`)
-      .set("x-csrf-token", csrf)
-      .send({ name: "Coral" });
-    expect(color.status).toBe(201);
-    const inventory = await agent
-      .put(`/api/admin/products/${productId}/inventory`)
-      .set("x-csrf-token", csrf)
-      .send({ colorId: color.body.id, sizeId: null, quantity: 4 });
-    expect(inventory.status).toBe(200);
+    for (const quantity of [4, 6]) {
+      const inventory = await agent
+        .put(`/api/admin/products/${productId}/inventory`)
+        .set("x-csrf-token", csrf)
+        .send({ sizeId: null, quantity });
+      expect(inventory.status).toBe(200);
+    }
     const publicProduct = await request(app).get(`/api/products/${productId}`);
     expect(publicProduct.status).toBe(200);
     expect(publicProduct.body.name).toBe("Flujo de prueba Wabis");
-    expect(publicProduct.body.inventory[0].quantity).toBe(4);
+    expect(publicProduct.body).not.toHaveProperty("colors");
+    expect(publicProduct.body.inventory).toEqual([
+      expect.objectContaining({ sizeId: null, sizeName: null, quantity: 6, isSoldOut: false }),
+    ]);
     const removed = await agent
       .delete(`/api/admin/products/${productId}`)
       .set("x-csrf-token", csrf);

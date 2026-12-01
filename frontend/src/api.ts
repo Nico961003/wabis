@@ -118,7 +118,6 @@ export function updateProduct(
 
 export function updateInventory(
   productId: number,
-  colorId: number,
   sizeId: number | null,
   quantity: number,
   csrfToken: string,
@@ -126,20 +125,12 @@ export function updateInventory(
   return request(`/admin/products/${productId}/inventory`, {
     method: "PUT",
     headers: { "x-csrf-token": csrfToken },
-    body: JSON.stringify({ colorId, sizeId, quantity }),
+    body: JSON.stringify({ sizeId, quantity }),
   });
 }
 
 export function createCategory(name: string, csrfToken: string): Promise<{ id: number; name: string }> {
   return request("/admin/categories", {
-    method: "POST",
-    headers: { "x-csrf-token": csrfToken },
-    body: JSON.stringify({ name }),
-  });
-}
-
-export function createColor(productId: number, name: string, csrfToken: string): Promise<unknown> {
-  return request(`/admin/products/${productId}/colors`, {
     method: "POST",
     headers: { "x-csrf-token": csrfToken },
     body: JSON.stringify({ name }),
@@ -158,13 +149,12 @@ export function createVariant(
   productId: number,
   name: string,
   price: number | null,
-  colorIds: number[],
   csrfToken: string,
 ): Promise<unknown> {
   return request(`/admin/products/${productId}/variants`, {
     method: "POST",
     headers: { "x-csrf-token": csrfToken },
-    body: JSON.stringify({ name, price, colorIds }),
+    body: JSON.stringify({ name, price }),
   });
 }
 

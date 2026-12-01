@@ -250,27 +250,6 @@ adminRouter.patch("/products/:id", (req, res, next) => {
   }
 });
 
-const attributeSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  hex: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/i)
-    .nullable()
-    .optional(),
-});
-adminRouter.post("/products/:id/colors", (req, res, next) => {
-  try {
-    const productId = z.coerce.number().int().positive().parse(req.params.id);
-    const body = attributeSchema.parse(req.body);
-    const result = db
-      .prepare("INSERT INTO colors (product_id, name, hex) VALUES (?, ?, ?)")
-      .run(productId, body.name, body.hex ?? null);
-    res.status(201).json({ id: Number(result.lastInsertRowid), name: body.name, hex: body.hex ?? null });
-  } catch (error) {
-    next(error);
-  }
-});
-
 adminRouter.post("/products/:id/sizes", (req, res, next) => {
   try {
     const productId = z.coerce.number().int().positive().parse(req.params.id);
@@ -289,23 +268,12 @@ adminRouter.post("/products/:id/variants", (req, res, next) => {
       .object({
         name: z.string().trim().min(1).max(80),
         price: z.number().min(100).multipleOf(0.01).nullable().optional(),
-        colorIds: z.array(z.number().int().positive()).default([]),
       })
       .parse(req.body);
-    const variantId = db.transaction(() => {
-      const result = db
-        .prepare("INSERT INTO variants (product_id, name, price_cents) VALUES (?, ?, ?)")
-        .run(
-          productId,
-          body.name,
-          body.price === null || body.price === undefined ? null : Math.round(body.price * 100),
-        );
-      const id = Number(result.lastInsertRowid);
-      for (const colorId of body.colorIds)
-        db.prepare("INSERT INTO variant_colors (variant_id, color_id) VALUES (?, ?)").run(id, colorId);
-      return id;
-    })();
-    res.status(201).json({ id: variantId, name: body.name, price: body.price ?? null, colorIds: body.colorIds });
+    const result = db
+      .prepare("INSERT INTO variants (product_id, name, price_cents) VALUES (?, ?, ?)")
+      .run(productId, body.name, body.price === null || body.price === undefined ? null : Math.round(body.price * 100));
+    res.status(201).json({ id: Number(result.lastInsertRowid), name: body.name, price: body.price ?? null });
   } catch (error) {
     next(error);
   }
@@ -338,7 +306,6 @@ adminRouter.put("/products/:id/inventory", (req, res, next) => {
     const productId = z.coerce.number().int().positive().parse(req.params.id);
     const body = z
       .object({
-        colorId: z.number().int().positive(),
         sizeId: z.number().int().positive().nullable().default(null),
         quantity: z.number().int().min(0),
       })
@@ -348,7 +315,7 @@ adminRouter.put("/products/:id/inventory", (req, res, next) => {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Producto no encontrado." } });
       return;
     }
-    const availability = updateInventory(productId, body.colorId, body.sizeId, body.quantity);
+    const availability = updateInventory(productId, body.sizeId, body.quantity);
     recordAudit(productId, req.session.userId, "inventory.updated", body);
     res.json({ productId, availability, product: getProduct(productId) });
   } catch (error) {

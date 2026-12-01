@@ -3,7 +3,6 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } fro
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
   captureVideoImages,
-  createColor,
   createProduct,
   createVariant,
   createSize,
@@ -23,6 +22,8 @@ import {
   uploadImages,
   restoreProduct,
 } from "./api";
+import avatarImage from "./assets/karyoly-avatar.webp";
+import qrImage from "./assets/instagram-qr.webp";
 
 function SunIcon() {
   return (
@@ -186,16 +187,42 @@ function ProductCard({ product }: { product: ProductSummary }) {
 
 const PAGE_SIZE = 6;
 
+const INSTAGRAM_URL = "https://www.instagram.com/karyolyshop/";
+
 function Home() {
   return (
     <section className="catalog-page">
       <div className="hero">
-        <div>
+        <span className="hero-blob hero-blob-one" aria-hidden="true" />
+        <span className="hero-blob hero-blob-two" aria-hidden="true" />
+        <div className="hero-copy">
+          <a className="hero-profile" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+            <span className="story-ring">
+              <img src={avatarImage} alt="KaryOly" width={64} height={64} />
+            </span>
+            <span>
+              <strong>@karyolyshop</strong>
+              <small>Tienda de maxisudaderas</small>
+            </span>
+          </a>
           <p className="eyebrow">Colección Wabis</p>
           <h1>Suave, amplia, muy tú.</h1>
           <p>Descubre maxisudaderas para sentirte cómoda sin dejar de expresarte.</p>
+          <div className="hero-actions">
+            <Link className="hero-button primary" to="/catalogo">
+              Ver catálogo
+            </Link>
+            <a className="hero-button" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+              Síguenos en Instagram
+            </a>
+          </div>
         </div>
-        <div className="hero-shape">W</div>
+        <a className="qr-badge" href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Abrir Instagram @karyolyshop">
+          <span className="qr-badge-card">
+            <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={260} height={260} />
+          </span>
+          <span className="qr-badge-caption">Escanéame y síguenos ✦</span>
+        </a>
       </div>
     </section>
   );
@@ -327,11 +354,6 @@ function ProductDetailPage() {
           <p className="price">${product.price.toFixed(2)} MXN</p>
           <p>{product.description}</p>
           {product.availability === "sold_out" && <div className="notice">Actualmente agotada.</div>}
-          <div className="chips">
-            {product.colors.map((color) => (
-              <span key={color.id}>{color.name}</span>
-            ))}
-          </div>
           {product.videoUrl && (
             <a className="button" href={product.videoUrl} target="_blank" rel="noreferrer">
               Ver video del producto ↗
@@ -580,26 +602,27 @@ function ProductFormPage({ productId }: { productId?: string }) {
       );
   };
   const refresh = async () => selected && applyProduct(await getAdminProduct(String(selected.id)));
-  const addAttribute = async (kind: "color" | "size") => {
+  const addSize = async () => {
     if (!selected || !attributeName.trim()) return;
-    if (kind === "color") await createColor(selected.id, attributeName, csrf);
-    else await createSize(selected.id, attributeName, csrf);
+    await createSize(selected.id, attributeName, csrf);
     setAttributeName("");
     await refresh();
   };
-  const saveInventory = async (item: ProductDetail["inventory"][number], quantity: number) => {
+  const saveInventory = async (sizeId: number | null, quantity: number) => {
     if (!selected) return;
-    applyProduct((await updateInventory(selected.id, item.colorId, item.sizeId, quantity, csrf)).product);
+    applyProduct((await updateInventory(selected.id, sizeId, quantity, csrf)).product);
   };
+  const stockRows = selected
+    ? [
+        ...(!selected.sizes.length || selected.inventory.some((item) => item.sizeId === null)
+          ? [{ sizeId: null, label: "Existencias generales" }]
+          : []),
+        ...selected.sizes.map((size) => ({ sizeId: size.id, label: `Talla ${size.name}` })),
+      ].map((row) => ({ ...row, item: selected.inventory.find((item) => item.sizeId === row.sizeId) }))
+    : [];
   const addVariant = async () => {
     if (!selected || !variantName.trim()) return;
-    await createVariant(
-      selected.id,
-      variantName,
-      variantPrice ? Number(variantPrice) : null,
-      selected.colors.map((color) => color.id),
-      csrf,
-    );
+    await createVariant(selected.id, variantName, variantPrice ? Number(variantPrice) : null, csrf);
     setVariantName("");
     setVariantPrice("");
     await refresh();
@@ -702,42 +725,38 @@ function ProductFormPage({ productId }: { productId?: string }) {
               </div>
             </div>
             <div className="create-form">
-              <h3>Colores y tallas</h3>
+              <h3>Tallas</h3>
               <div className="inline-form">
                 <input
                   value={attributeName}
                   onChange={(event) => setAttributeName(event.target.value)}
-                  placeholder="Nombre"
+                  placeholder="Nombre de la talla"
                 />
-                <button type="button" className="ghost-button" onClick={() => void addAttribute("color")}>
-                  Agregar color
-                </button>
-                <button type="button" className="ghost-button" onClick={() => void addAttribute("size")}>
+                <button type="button" className="ghost-button" onClick={() => void addSize()}>
                   Agregar talla
                 </button>
               </div>
               <div className="chips">
-                {selected.colors.map((color) => (
-                  <span key={color.id}>{color.name}</span>
-                ))}
                 {selected.sizes.map((size) => (
                   <span key={size.id}>{size.name}</span>
                 ))}
               </div>
             </div>
             <div className="create-form">
-              <h3>Inventario por combinación</h3>
-              {selected.inventory.map((item) => (
-                <label className="inventory-row" key={item.id}>
-                  {item.colorName}
-                  {item.sizeName ? ` · ${item.sizeName}` : ""}
+              <h3>Inventario</h3>
+              {stockRows.map(({ sizeId, label, item }) => (
+                <label className="inventory-row" key={`${sizeId}-${item?.quantity ?? "nuevo"}`}>
+                  {label}
                   <input
                     type="number"
                     min="0"
-                    defaultValue={item.quantity}
-                    onBlur={(event) => void saveInventory(item, Number(event.target.value))}
+                    defaultValue={item?.quantity ?? 0}
+                    onBlur={(event) => {
+                      const quantity = Number(event.target.value);
+                      if (quantity !== (item?.quantity ?? -1)) void saveInventory(sizeId, quantity);
+                    }}
                   />
-                  <span>{item.isSoldOut ? "Agotado" : "Disponible"}</span>
+                  <span>{!item ? "Sin registrar" : item.isSoldOut ? "Agotado" : "Disponible"}</span>
                 </label>
               ))}
             </div>

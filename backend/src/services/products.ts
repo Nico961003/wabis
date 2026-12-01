@@ -46,9 +46,6 @@ function categories(productId: number): string[] {
 }
 
 function summary(row: ProductRow): ProductSummary {
-  const colors = db
-    .prepare("SELECT id, name, hex FROM colors WHERE product_id = ? ORDER BY name")
-    .all(row.id) as Array<{ id: number; name: string; hex: string | null }>;
   const sizes = db.prepare("SELECT id, name FROM sizes WHERE product_id = ? ORDER BY name").all(row.id) as Array<{
     id: number;
     name: string;
@@ -63,7 +60,6 @@ function summary(row: ProductRow): ProductSummary {
     categories: categories(row.id),
     images: imageRows(row.id),
     videoUrl: row.video_url,
-    colors,
     sizes,
   };
 }
@@ -72,7 +68,6 @@ export function listProducts(options: {
   publicOnly?: boolean;
   search?: string;
   category?: string;
-  color?: string;
   size?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -99,10 +94,6 @@ export function listProducts(options: {
       "EXISTS (SELECT 1 FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = p.id AND c.name = ?)",
     );
     params.push(options.category);
-  }
-  if (options.color) {
-    conditions.push("EXISTS (SELECT 1 FROM colors c WHERE c.product_id = p.id AND c.name = ?)");
-    params.push(options.color);
   }
   if (options.size) {
     conditions.push("EXISTS (SELECT 1 FROM sizes s WHERE s.product_id = p.id AND s.name = ?)");
@@ -146,10 +137,9 @@ export function getProduct(id: number, publicOnly = false): ProductDetail | null
   const inventory = db
     .prepare(
       `
-    SELECT i.id, i.color_id AS colorId, i.size_id AS sizeId, c.name AS colorName, s.name AS sizeName, i.quantity
-    FROM inventory i JOIN colors c ON c.id = i.color_id
-    LEFT JOIN sizes s ON s.id = i.size_id
-    WHERE i.product_id = ? ORDER BY c.name, s.name
+    SELECT MIN(i.id) AS id, i.size_id AS sizeId, s.name AS sizeName, SUM(i.quantity) AS quantity
+    FROM inventory i LEFT JOIN sizes s ON s.id = i.size_id
+    WHERE i.product_id = ? GROUP BY i.size_id ORDER BY s.name
   `,
     )
     .all(id) as Array<Omit<InventoryItem, "isSoldOut">>;
@@ -159,7 +149,6 @@ export function getProduct(id: number, publicOnly = false): ProductDetail | null
       id: variant.id,
       name: variant.name,
       price: variant.price_cents === null ? null : variant.price_cents / 100,
-      colors: [],
     })),
     inventory: inventory.map((item) => ({ ...item, isSoldOut: item.quantity === 0 })),
   };

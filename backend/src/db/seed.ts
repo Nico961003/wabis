@@ -47,19 +47,7 @@ async function seed(): Promise<void> {
     createCategory.run(category);
     const categoryId = db.prepare("SELECT id FROM categories WHERE name = ?").get(category) as { id: number };
     db.prepare("INSERT INTO product_categories (product_id, category_id) VALUES (?, ?)").run(productId, categoryId.id);
-    const color = createColor.run(
-      productId,
-      name.includes("Rosa")
-        ? "Rosa"
-        : name.includes("Lavanda")
-          ? "Lavanda"
-          : name.includes("Negra")
-            ? "Negro"
-            : name.includes("Menta")
-              ? "Menta"
-              : "Beige",
-      null,
-    );
+    const color = createColor.run(productId, "General", null);
     createInventory.run(productId, Number(color.lastInsertRowid), 5);
   }
 }
