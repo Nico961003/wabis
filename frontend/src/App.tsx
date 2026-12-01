@@ -208,21 +208,21 @@ function Home() {
           <p className="eyebrow">Colección Wabis</p>
           <h1>Suave, amplia, muy tú.</h1>
           <p>Descubre maxisudaderas para sentirte cómoda sin dejar de expresarte.</p>
-          <div className="hero-actions">
-            <Link className="hero-button primary" to="/catalogo">
-              Ver catálogo
-            </Link>
-            <a className="hero-button" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
-              Síguenos en Instagram
-            </a>
-          </div>
         </div>
         <a className="qr-badge" href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Abrir Instagram @karyolyshop">
           <span className="qr-badge-card">
-            <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={260} height={260} />
+            <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={380} height={380} />
           </span>
           <span className="qr-badge-caption">Escanéame y síguenos ✦</span>
         </a>
+        <div className="hero-actions">
+          <Link className="hero-button primary" to="/catalogo">
+            Ver catálogo
+          </Link>
+          <a className="hero-button" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+            Síguenos en Instagram
+          </a>
+        </div>
       </div>
     </section>
   );
