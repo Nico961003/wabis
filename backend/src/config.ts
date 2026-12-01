@@ -9,6 +9,10 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(16).default("local-development-session-secret"),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   FRONTEND_ORIGIN: z.string().url().default("http://localhost:5173"),
+  ADVANCED_MANAGEMENT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 const parsed = envSchema.parse(process.env);
@@ -21,4 +25,5 @@ export const config = {
   sessionSecret: parsed.SESSION_SECRET,
   adminPassword: parsed.ADMIN_PASSWORD,
   frontendOrigin: parsed.FRONTEND_ORIGIN,
+  advancedManagementEnabled: parsed.ADVANCED_MANAGEMENT_ENABLED,
 };

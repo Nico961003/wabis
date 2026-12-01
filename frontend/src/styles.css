@@ -51,16 +51,7 @@ footer { color: #9c8576; font-size: .8rem; padding: 2rem clamp(1.25rem, 5vw, 5re
 
 .catalog-toolbar { align-items: end; display: flex; justify-content: space-between; margin-bottom: 1.5rem; }.catalog-toolbar h2 { font-size: 2.2rem; letter-spacing: -.06em; margin: .4rem 0 0; }
 
-.filter-bar { align-items: center; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 1.4rem; box-shadow: 0 10px 30px rgba(140, 90, 50, .08); display: flex; flex-wrap: wrap; gap: .9rem; justify-content: space-between; margin-bottom: 2.5rem; padding: 1rem 1.2rem; }
-.search-field { align-items: center; background: var(--field-surface); border: 1px solid var(--border-soft); border-radius: 999px; display: flex; flex: 1; gap: .6rem; min-width: 220px; padding: .2rem .9rem; }
-.search-field svg { color: var(--accent-coral); flex-shrink: 0; }
-.search-field input { background: none; border: 0; color: inherit; flex: 1; min-width: 0; padding: .65rem 0; }
-.search-field input:focus { outline: none; }
-.filter-group { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; }
-.filter-chip { align-items: center; background: var(--field-surface); border: 1px solid var(--border-soft); border-radius: 999px; display: flex; gap: .4rem; padding: .35rem .8rem; }
-.filter-chip span { color: var(--accent-chip); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
-.filter-chip input { background: none; border: 0; color: inherit; padding: .2rem 0; width: 72px; }
-.filter-chip input:focus { outline: none; }
+.filter-bar { align-items: center; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 1.4rem; box-shadow: 0 10px 30px rgba(140, 90, 50, .08); display: flex; flex-wrap: wrap; gap: .9rem; justify-content: flex-end; margin-bottom: 2.5rem; padding: 1rem 1.2rem; }
 .filter-select, select { appearance: none; background: var(--field-surface); border: 1px solid var(--border-soft); border-radius: 999px; color: inherit; padding: .7rem 1.2rem; }
 input, textarea { background: transparent; border: 1px solid var(--border-soft); border-radius: 999px; color: inherit; outline-color: var(--accent-coral); padding: .85rem 1.1rem; }
 input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
@@ -104,7 +95,20 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
 .login-form { display: grid; gap: 1rem; max-width: 360px; }
 .login-form label { display: grid; gap: .4rem; font-size: .85rem; font-weight: 700; }
 .login-form .button { border: 0; cursor: pointer; }
-.admin-list { border-top: 1px solid var(--border-soft); margin-top: 2rem; }
+.admin-page.admin-wide { max-width: 1000px; }
+.admin-heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
+.admin-heading .button { margin-top: 0; }
+.admin-table-wrapper { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 1rem; overflow-x: auto; }
+.admin-table { border-collapse: collapse; width: 100%; }
+.admin-table th, .admin-table td { border-bottom: 1px solid var(--border-soft); padding: .8rem 1rem; text-align: left; white-space: nowrap; }
+.admin-table th { color: #9c8576; font-size: .75rem; text-transform: uppercase; }
+.admin-table tbody tr:last-child td { border-bottom: 0; }
+.admin-table-product { align-items: center; display: flex; gap: .75rem; }
+.admin-table-product img, .admin-table-product span { background: var(--field-surface); border-radius: .5rem; height: 48px; object-fit: cover; width: 38px; }
+.admin-table-actions { display: flex; gap: .5rem; justify-content: flex-end; }
+.form-fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+.form-fieldset:disabled { cursor: progress; opacity: .6; }
+.create-form label { display: grid; gap: .4rem; font-size: .85rem; font-weight: 700; }
 .admin-row { align-items: center; border-bottom: 1px solid var(--border-soft); display: flex; justify-content: space-between; padding: 1rem 0; }
 .admin-row div { display: grid; gap: .35rem; }
 .admin-row span { color: #9c8576; font-size: .8rem; }
@@ -112,7 +116,6 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
 .inline-form { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
 .inventory-row { align-items: center; display: grid; gap: .7rem; grid-template-columns: 1fr 100px auto; }
 .inventory-row input { min-width: 0; padding: .55rem; }
-.category-form { margin-top: 1rem; }
 .admin-image-item { align-items: center; display: flex; flex-direction: column; gap: .35rem; }
 .admin-image-item img { border-radius: .6rem; height: 100px; object-fit: cover; width: 80px; }
 .history-panel { border-top: 1px solid var(--border-soft); margin-top: 2rem; padding-top: 1rem; }
@@ -123,7 +126,6 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
 .create-form h3 { margin: 0; }
 .create-form textarea { border: 1px solid var(--border-soft); border-radius: .7rem; min-height: 80px; padding: .8rem; resize: vertical; }
 .create-form .button { border: 0; cursor: pointer; justify-self: start; }
-.admin-product-name { background: none; border: 0; cursor: pointer; display: grid; gap: .35rem; padding: 0; text-align: left; }
 .admin-advanced { background: var(--surface); border: 1px dashed var(--border-soft); border-radius: 1.2rem; display: grid; gap: 1rem; margin-top: 3rem; padding: 1.5rem; }
 .admin-advanced h2 { margin: .2rem 0 0; }
 .media-editor { border-top: 1px solid var(--border-soft); margin-top: 2rem; padding-top: 1.5rem; }
@@ -135,7 +137,6 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
   .hero-shape { display: none; }
   .catalog-toolbar { align-items: start; flex-direction: column; gap: 1rem; }
   .filter-bar { flex-direction: column; align-items: stretch; }
-  .search-field { width: 100%; }
   .product-grid { grid-template-columns: repeat(2, 1fr); }
   .detail-grid { gap: 1rem; grid-template-columns: 1fr; }
   .detail-copy { padding-top: 0; }
@@ -146,5 +147,4 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
   .product-grid { gap: .75rem; }
   .product-card-content { padding: .7rem; }
   .hero h1 { font-size: 3.5rem; }
-  .filter-chip input { width: 56px; }
 }

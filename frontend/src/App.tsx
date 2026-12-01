@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
   captureVideoImages,
@@ -67,8 +67,15 @@ function ThemeToggle() {
   );
 }
 
-const AuthContext = createContext<{ authenticated: boolean; setAuthenticated: (value: boolean) => void }>({
+const ADVANCED_MANAGEMENT_ENABLED = false;
+
+const AuthContext = createContext<{
+  authenticated: boolean;
+  ready: boolean;
+  setAuthenticated: (value: boolean) => void;
+}>({
   authenticated: false,
+  ready: false,
   setAuthenticated: () => undefined,
 });
 
@@ -84,10 +91,10 @@ function Layout({ children }: { children: React.ReactNode }) {
           <NavLink to="/catalogo" className={({ isActive }) => (isActive ? "active" : undefined)}>
             Catálogo
           </NavLink>
-          <NavLink to="/admin" end className={({ isActive }) => (isActive ? "active" : undefined)}>
+          <NavLink to="/admin" className={({ isActive }) => (isActive ? "active" : undefined)}>
             Admin
           </NavLink>
-          {authenticated && (
+          {ADVANCED_MANAGEMENT_ENABLED && authenticated && (
             <NavLink to="/admin/avanzado" className={({ isActive }) => (isActive ? "active" : undefined)}>
               Gestión avanzada
             </NavLink>
@@ -177,15 +184,6 @@ function ProductCard({ product }: { product: ProductSummary }) {
   );
 }
 
-function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.2-3.2" />
-    </svg>
-  );
-}
-
 const PAGE_SIZE = 6;
 
 function Home() {
@@ -205,9 +203,6 @@ function Home() {
 
 function Catalog() {
   const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [search, setSearch] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
   const [sort, setSort] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -216,9 +211,6 @@ function Catalog() {
   useEffect(() => {
     setLoading(true);
     const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (minPrice) params.set("minPrice", minPrice);
-    if (maxPrice) params.set("maxPrice", maxPrice);
     if (sort) params.set("sort", sort);
     params.set("page", String(page));
     params.set("pageSize", String(PAGE_SIZE));
@@ -234,8 +226,7 @@ function Catalog() {
     return () => {
       ignore = true;
     };
-  }, [search, minPrice, maxPrice, sort, page]);
-  useEffect(() => setPage(1), [search, minPrice, maxPrice]);
+  }, [sort, page]);
   return (
     <section className="catalog-page">
       <div className="catalog-toolbar">
@@ -245,58 +236,23 @@ function Catalog() {
         </div>
       </div>
       <div className="filter-bar">
-        <label className="search-field">
-          <SearchIcon />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar maxisudaderas..."
-            aria-label="Buscar productos"
-          />
-        </label>
-        <div className="filter-group">
-          <label className="filter-chip">
-            <span>Mín.</span>
-            <input
-              type="number"
-              min="100"
-              step="0.01"
-              value={minPrice}
-              onChange={(event) => setMinPrice(event.target.value)}
-              aria-label="Precio mínimo"
-            />
-          </label>
-          <label className="filter-chip">
-            <span>Máx.</span>
-            <input
-              type="number"
-              min="100"
-              step="0.01"
-              value={maxPrice}
-              onChange={(event) => setMaxPrice(event.target.value)}
-              aria-label="Precio máximo"
-            />
-          </label>
-          <select
-            className="filter-select"
-            value={sort}
-            onChange={(event) => {
-              setSort(event.target.value);
-              setPage(1);
-            }}
-            aria-label="Ordenar productos"
-          >
-            <option value="">Más recientes</option>
-            <option value="price_asc">Precio menor</option>
-            <option value="price_desc">Precio mayor</option>
-          </select>
-        </div>
+        <select
+          className="filter-select"
+          value={sort}
+          onChange={(event) => {
+            setSort(event.target.value);
+            setPage(1);
+          }}
+          aria-label="Ordenar productos"
+        >
+          <option value="">Más recientes</option>
+          <option value="price_asc">Precio menor</option>
+          <option value="price_desc">Precio mayor</option>
+        </select>
       </div>
       {loading && <p className="notice">Cargando catálogo...</p>}
       {error && <p className="notice error">{error}</p>}
-      {!loading && !error && products.length === 0 && (
-        <p className="notice">No encontramos productos con esa búsqueda.</p>
-      )}
+      {!loading && !error && products.length === 0 && <p className="notice">Aún no hay productos disponibles.</p>}
       <div className="product-grid">
         {products.map((product) => (
           <ProductCard key={product.id} product={product} />
@@ -371,7 +327,6 @@ function ProductDetailPage() {
           <p className="price">${product.price.toFixed(2)} MXN</p>
           <p>{product.description}</p>
           {product.availability === "sold_out" && <div className="notice">Actualmente agotada.</div>}
-          <h3>Colores</h3>
           <div className="chips">
             {product.colors.map((color) => (
               <span key={color.id}>{color.name}</span>
@@ -388,122 +343,253 @@ function ProductDetailPage() {
   );
 }
 
-function Admin() {
-  const { authenticated, setAuthenticated } = useContext(AuthContext);
+function useAdminCsrf(): string {
+  const [csrf, setCsrf] = useState("");
+  useEffect(() => {
+    void getCsrfToken().then(setCsrf);
+  }, []);
+  return csrf;
+}
+
+function AdminLogin() {
+  const { setAuthenticated } = useContext(AuthContext);
   const [username, setUsername] = useState("Admin");
   const [password, setPassword] = useState("");
-  const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [csrf, setCsrf] = useState("");
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<ProductDetail | null>(null);
-  const [newProduct, setNewProduct] = useState({ name: "", description: "", price: "100", videoUrl: "" });
-  const [attributeName, setAttributeName] = useState("");
-  const [busy, setBusy] = useState("");
-  const [notice, setNotice] = useState("");
-  const [variantName, setVariantName] = useState("");
-  const [variantPrice, setVariantPrice] = useState("");
-  const load = () =>
-    getAdminProducts()
-      .then((result) => setProducts(result.items))
-      .catch(() => setAuthenticated(false));
-  useEffect(() => {
-    if (!authenticated) return;
-    void getCsrfToken().then(setCsrf);
-    void load();
-  }, [authenticated]);
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
       await login(username, password);
-      setAuthenticated(true);
       setPassword("");
+      setAuthenticated(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo iniciar sesión.");
     }
   };
+  return (
+    <section className="admin-page">
+      <p className="eyebrow">Panel privado</p>
+      <h1>Administración Wabis</h1>
+      <form className="login-form" onSubmit={handleLogin}>
+        <label>
+          Usuario
+          <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" />
+        </label>
+        <label>
+          Contraseña
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+          />
+        </label>
+        {error && <p className="notice error">{error}</p>}
+        <button className="button" type="submit">
+          Iniciar sesión
+        </button>
+      </form>
+      <Link className="back-link" to="/catalogo">
+        ← Volver al catálogo
+      </Link>
+    </section>
+  );
+}
+
+function AdminGate({ children }: { children: React.ReactNode }) {
+  const { authenticated, ready } = useContext(AuthContext);
+  if (!ready) return <p className="notice">Cargando...</p>;
+  return authenticated ? children : <AdminLogin />;
+}
+
+function AdminProducts() {
+  const { setAuthenticated } = useContext(AuthContext);
+  const csrf = useAdminCsrf();
+  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const load = () =>
+    getAdminProducts()
+      .then((result) => setProducts(result.items))
+      .catch(() => setAuthenticated(false))
+      .finally(() => setLoading(false));
+  useEffect(() => {
+    void load();
+  }, []);
   const toggle = async (product: ProductSummary) => {
     if (product.status === "active" && !window.confirm(`¿Desactivar ${product.name}?`)) return;
     await setProductStatus(product.id, product.status === "active" ? "inactive" : "active", undefined, csrf);
     await load();
   };
-  const handleCreate = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setBusy(newProduct.videoUrl ? "Creando producto y capturando imágenes del video..." : "Creando producto...");
+  return (
+    <section className="admin-page admin-wide">
+      <p className="eyebrow">Panel privado</p>
+      <div className="admin-heading">
+        <h1>Productos</h1>
+        <Link className="button" to="/admin/productos/nuevo">
+          Nuevo producto
+        </Link>
+      </div>
+      {loading ? (
+        <p className="notice">Cargando productos...</p>
+      ) : products.length === 0 ? (
+        <p className="notice">Aún no hay productos.</p>
+      ) : (
+        <div className="admin-table-wrapper">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Precio</th>
+                <th>Disponibilidad</th>
+                <th>Estado</th>
+                <th aria-label="Acciones" />
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((product) => (
+                <tr key={product.id}>
+                  <td>
+                    <div className="admin-table-product">
+                      {product.images[0] ? <img src={product.images[0].thumbnailUrl} alt="" /> : <span />}
+                      <strong>{product.name}</strong>
+                    </div>
+                  </td>
+                  <td>${product.price.toFixed(2)}</td>
+                  <td>{product.availability === "sold_out" ? "Agotado" : "Disponible"}</td>
+                  <td>{product.status === "active" ? "Visible" : "Desactivado"}</td>
+                  <td className="admin-table-actions">
+                    <Link className="ghost-button" to={`/admin/productos/${product.id}`}>
+                      Editar
+                    </Link>
+                    <button className="ghost-button" onClick={() => void toggle(product)}>
+                      {product.status === "active" ? "Desactivar" : "Activar"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Link className="back-link" to="/catalogo">
+        ← Volver al catálogo
+      </Link>
+    </section>
+  );
+}
+
+const emptyProductForm = { name: "", description: "", price: "100", videoUrl: "" };
+
+function ProductFormRoute() {
+  const { id } = useParams();
+  return <ProductFormPage key={id ?? "nuevo"} productId={id} />;
+}
+
+function ProductFormPage({ productId }: { productId?: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const flash = location.state as { notice?: string; error?: string } | null;
+  const csrf = useAdminCsrf();
+  const [selected, setSelected] = useState<ProductDetail | null>(null);
+  const [form, setForm] = useState(emptyProductForm);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState(flash?.notice ?? "");
+  const [error, setError] = useState(flash?.error ?? "");
+  const [attributeName, setAttributeName] = useState("");
+  const [variantName, setVariantName] = useState("");
+  const [variantPrice, setVariantPrice] = useState("");
+  const isEditing = Boolean(productId);
+  const applyProduct = (product: ProductDetail) => {
+    setSelected(product);
+    setForm({
+      name: product.name,
+      description: product.description,
+      price: String(product.price),
+      videoUrl: product.videoUrl ?? "",
+    });
+  };
+  useEffect(() => {
+    if (productId)
+      getAdminProduct(productId)
+        .then(applyProduct)
+        .catch((reason: Error) => setError(reason.message));
+  }, [productId]);
+  const run = async (message: string, action: () => Promise<void>, fallback: string) => {
+    setBusy(message);
     setNotice("");
+    setError("");
     try {
-      const { captureWarning, ...created } = await createProduct(
-        {
-          name: newProduct.name,
-          description: newProduct.description,
-          price: Number(newProduct.price),
-          videoUrl: newProduct.videoUrl || null,
+      await action();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : fallback);
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const input = {
+      name: form.name,
+      description: form.description,
+      price: Number(form.price),
+      videoUrl: form.videoUrl || null,
+    };
+    if (selected)
+      return void run(
+        "Guardando cambios...",
+        async () => {
+          applyProduct(await updateProduct(selected.id, input, csrf));
+          setNotice("Cambios guardados.");
         },
-        csrf,
+        "No se pudieron guardar los cambios.",
       );
-      setNewProduct({ name: "", description: "", price: "100", videoUrl: "" });
-      setSelected(created);
-      setError(captureWarning ?? "");
-      if (!captureWarning && created.images.length) setNotice(`Se capturaron ${created.images.length} imágenes del video.`);
-      await load();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo crear el producto.");
-    } finally {
-      setBusy("");
-    }
-  };
-  const handleCapture = async () => {
-    if (!selected) return;
-    setBusy("Capturando imágenes del video...");
-    setNotice("");
-    try {
-      setSelected(await captureVideoImages(selected.id, csrf));
-      setError("");
-      await load();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudieron capturar imágenes del video.");
-    } finally {
-      setBusy("");
-    }
-  };
-  const selectProduct = async (product: ProductSummary) => setSelected(await getAdminProduct(String(product.id)));
-  const handleImages = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (selected && event.target.files) setSelected(await uploadImages(selected.id, event.target.files, csrf));
-  };
-  const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!selected) return;
-    const form = new FormData(event.currentTarget);
-    try {
-      setSelected(
-        await updateProduct(
-          selected.id,
-          {
-            name: String(form.get("name")),
-            description: String(form.get("description")),
-            price: Number(form.get("price")),
-            videoUrl: String(form.get("videoUrl") || "") || null,
+    void run(
+      input.videoUrl ? "Creando producto y capturando imágenes del video..." : "Creando producto...",
+      async () => {
+        const { captureWarning, ...created } = await createProduct(input, csrf);
+        navigate(`/admin/productos/${created.id}`, {
+          replace: true,
+          state: {
+            error: captureWarning,
+            notice: created.images.length
+              ? `Producto creado. Se capturaron ${created.images.length} imágenes del video.`
+              : "Producto creado.",
           },
-          csrf,
-        ),
-      );
-      setError("");
-      await load();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudieron guardar los cambios.");
-    }
+        });
+      },
+      "No se pudo crear el producto.",
+    );
   };
+  const handleCapture = () =>
+    selected &&
+    void run(
+      "Capturando imágenes del video...",
+      async () => {
+        applyProduct(await captureVideoImages(selected.id, csrf));
+        setNotice("Imágenes capturadas.");
+      },
+      "No se pudieron capturar imágenes del video.",
+    );
+  const handleImages = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (selected && files)
+      void run(
+        "Subiendo imágenes...",
+        async () => applyProduct(await uploadImages(selected.id, files, csrf)),
+        "No se pudieron subir las imágenes.",
+      );
+  };
+  const refresh = async () => selected && applyProduct(await getAdminProduct(String(selected.id)));
   const addAttribute = async (kind: "color" | "size") => {
     if (!selected || !attributeName.trim()) return;
     if (kind === "color") await createColor(selected.id, attributeName, csrf);
     else await createSize(selected.id, attributeName, csrf);
     setAttributeName("");
-    setSelected(await getAdminProduct(String(selected.id)));
+    await refresh();
   };
   const saveInventory = async (item: ProductDetail["inventory"][number], quantity: number) => {
     if (!selected) return;
-    const result = await updateInventory(selected.id, item.colorId, item.sizeId, quantity, csrf);
-    setSelected(result.product);
-    await load();
+    applyProduct((await updateInventory(selected.id, item.colorId, item.sizeId, quantity, csrf)).product);
   };
   const addVariant = async () => {
     if (!selected || !variantName.trim()) return;
@@ -516,204 +602,150 @@ function Admin() {
     );
     setVariantName("");
     setVariantPrice("");
-    setSelected(await getAdminProduct(String(selected.id)));
+    await refresh();
   };
   const makePrimary = async (imageId: number) => {
-    if (selected) setSelected(await updateImage(selected.id, imageId, { isPrimary: true }, csrf));
+    if (selected) applyProduct(await updateImage(selected.id, imageId, { isPrimary: true }, csrf));
   };
-  if (!authenticated)
-    return (
-      <section className="admin-page">
-        <p className="eyebrow">Panel privado</p>
-        <h1>Administración Wabis</h1>
-        <form className="login-form" onSubmit={handleLogin}>
-          <label>
-            Usuario
-            <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" />
-          </label>
-          <label>
-            Contraseña
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-            />
-          </label>
-          {error && <p className="notice error">{error}</p>}
-          <button className="button" type="submit">
-            Iniciar sesión
-          </button>
-        </form>
-        <Link className="back-link" to="/catalogo">
-          ← Volver al catálogo
-        </Link>
-      </section>
-    );
+  if (isEditing && !selected && !error) return <p className="notice">Cargando producto...</p>;
   return (
     <section className="admin-page admin-dashboard">
       <p className="eyebrow">Panel privado</p>
-      <h1>Administración</h1>
-      <form className="create-form" onSubmit={handleCreate}>
-        <h3>Nuevo producto</h3>
-        <input
-          required
-          value={newProduct.name}
-          onChange={(event) => setNewProduct({ ...newProduct, name: event.target.value })}
-          placeholder="Nombre"
-        />
-        <textarea
-          value={newProduct.description}
-          onChange={(event) => setNewProduct({ ...newProduct, description: event.target.value })}
-          placeholder="Descripción"
-        />
-        <input
-          required
-          min="100"
-          step=".01"
-          type="number"
-          value={newProduct.price}
-          onChange={(event) => setNewProduct({ ...newProduct, price: event.target.value })}
-          placeholder="Precio MXN"
-        />
-        <input
-          type="url"
-          value={newProduct.videoUrl}
-          onChange={(event) => setNewProduct({ ...newProduct, videoUrl: event.target.value })}
-          placeholder="Enlace TikTok o Instagram (opcional)"
-        />
-        <button className="button" type="submit" disabled={Boolean(busy)}>
-          Crear producto
-        </button>
-      </form>
-      {busy && <p className="notice">{busy}</p>}
-      {notice && <p className="notice">{notice}</p>}
-      {error && <p className="notice error">{error}</p>}
-      <div className="admin-list">
-        {products.map((product) => (
-          <article className="admin-row" key={product.id}>
-            <button className="admin-product-name" onClick={() => selectProduct(product)}>
-              <strong>{product.name}</strong>
-              <span>
-                {product.availability === "sold_out" ? "Agotado" : "Disponible"} ·{" "}
-                {product.status === "active" ? "Visible" : "Inactivo"}
-              </span>
-            </button>
-            <button className="ghost-button" onClick={() => toggle(product)}>
-              {product.status === "active" ? "Desactivar" : "Activar"}
-            </button>
-          </article>
-        ))}
-      </div>
-      {selected && (
-        <div className="editor-stack">
-          <form className="create-form" onSubmit={handleSave}>
-            <h3>Editar: {selected.name}</h3>
-            <input name="name" defaultValue={selected.name} required />
-            <textarea name="description" defaultValue={selected.description} />
-            <input name="price" type="number" min="100" step=".01" defaultValue={selected.price} />
-            <input name="videoUrl" type="url" defaultValue={selected.videoUrl ?? ""} placeholder="TikTok o Instagram" />
-            <button className="button" type="submit">
-              Guardar cambios
-            </button>
-          </form>
-          <div className="media-editor">
-            <h3>Imágenes</h3>
-            <input type="file" accept="image/png,image/jpeg" multiple onChange={handleImages} />
-            {selected.videoUrl && (
-              <button
-                type="button"
-                className="ghost-button"
-                disabled={Boolean(busy)}
-                onClick={() => void handleCapture()}
-              >
-                Capturar imágenes del video
-              </button>
-            )}
-            <div className="admin-images">
-              {selected.images.map((image) => (
-                <div className="admin-image-item" key={image.id}>
-                  <img src={image.url} alt={image.alt} />
-                  <button type="button" className="ghost-button" onClick={() => void makePrimary(image.id)}>
-                    {image.isPrimary ? "Principal" : "Hacer principal"}
-                  </button>
-                </div>
-              ))}
+      <h1>{isEditing ? "Editar producto" : "Nuevo producto"}</h1>
+      <fieldset className="form-fieldset" disabled={Boolean(busy)} aria-busy={Boolean(busy)}>
+        <form className="create-form" onSubmit={handleSubmit}>
+          <label>
+            Nombre
+            <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+          </label>
+          <label>
+            Descripción
+            <textarea
+              value={form.description}
+              onChange={(event) => setForm({ ...form, description: event.target.value })}
+            />
+          </label>
+          <label>
+            Precio MXN
+            <input
+              required
+              min="100"
+              step=".01"
+              type="number"
+              value={form.price}
+              onChange={(event) => setForm({ ...form, price: event.target.value })}
+            />
+          </label>
+          <label>
+            Enlace TikTok o Instagram (opcional)
+            <input
+              type="url"
+              value={form.videoUrl}
+              onChange={(event) => setForm({ ...form, videoUrl: event.target.value })}
+            />
+          </label>
+          <button className="button" type="submit">
+            {isEditing ? "Guardar cambios" : "Crear producto"}
+          </button>
+        </form>
+        {busy && <p className="notice">{busy}</p>}
+        {notice && <p className="notice">{notice}</p>}
+        {error && <p className="notice error">{error}</p>}
+        {selected && (
+          <div className="editor-stack">
+            <div className="media-editor">
+              <h3>Imágenes</h3>
+              <input type="file" accept="image/png,image/jpeg" multiple onChange={handleImages} />
+              {selected.videoUrl && (
+                <button type="button" className="ghost-button" onClick={handleCapture}>
+                  Capturar imágenes del video
+                </button>
+              )}
+              <div className="admin-images">
+                {selected.images.map((image) => (
+                  <div className="admin-image-item" key={image.id}>
+                    <img src={image.url} alt={image.alt} />
+                    <button type="button" className="ghost-button" onClick={() => void makePrimary(image.id)}>
+                      {image.isPrimary ? "Principal" : "Hacer principal"}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="create-form">
-            <h3>Variantes comerciales</h3>
-            <div className="inline-form">
-              <input
-                value={variantName}
-                onChange={(event) => setVariantName(event.target.value)}
-                placeholder="Nombre de variante"
-              />
-              <input
-                type="number"
-                min="100"
-                step=".01"
-                value={variantPrice}
-                onChange={(event) => setVariantPrice(event.target.value)}
-                placeholder="Precio opcional"
-              />
-              <button type="button" className="ghost-button" onClick={() => void addVariant()}>
-                Agregar variante
-              </button>
-            </div>
-            <div className="chips">
-              {selected.variants.map((variant) => (
-                <span key={variant.id}>
-                  {variant.name}
-                  {variant.price === null ? "" : ` · $${variant.price.toFixed(2)}`}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="create-form">
-            <h3>Colores y tallas</h3>
-            <div className="inline-form">
-              <input
-                value={attributeName}
-                onChange={(event) => setAttributeName(event.target.value)}
-                placeholder="Nombre"
-              />
-              <button type="button" className="ghost-button" onClick={() => addAttribute("color")}>
-                Agregar color
-              </button>
-              <button type="button" className="ghost-button" onClick={() => addAttribute("size")}>
-                Agregar talla
-              </button>
-            </div>
-            <div className="chips">
-              {selected.colors.map((color) => (
-                <span key={color.id}>{color.name}</span>
-              ))}
-              {selected.sizes.map((size) => (
-                <span key={size.id}>{size.name}</span>
-              ))}
-            </div>
-          </div>
-          <div className="create-form">
-            <h3>Inventario por combinación</h3>
-            {selected.inventory.map((item) => (
-              <label className="inventory-row" key={item.id}>
-                {item.colorName}
-                {item.sizeName ? ` · ${item.sizeName}` : ""}
+            <div className="create-form">
+              <h3>Variantes comerciales</h3>
+              <div className="inline-form">
+                <input
+                  value={variantName}
+                  onChange={(event) => setVariantName(event.target.value)}
+                  placeholder="Nombre de variante"
+                />
                 <input
                   type="number"
-                  min="0"
-                  defaultValue={item.quantity}
-                  onBlur={(event) => void saveInventory(item, Number(event.target.value))}
+                  min="100"
+                  step=".01"
+                  value={variantPrice}
+                  onChange={(event) => setVariantPrice(event.target.value)}
+                  placeholder="Precio opcional"
                 />
-                <span>{item.isSoldOut ? "Agotado" : "Disponible"}</span>
-              </label>
-            ))}
+                <button type="button" className="ghost-button" onClick={() => void addVariant()}>
+                  Agregar variante
+                </button>
+              </div>
+              <div className="chips">
+                {selected.variants.map((variant) => (
+                  <span key={variant.id}>
+                    {variant.name}
+                    {variant.price === null ? "" : ` · $${variant.price.toFixed(2)}`}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="create-form">
+              <h3>Colores y tallas</h3>
+              <div className="inline-form">
+                <input
+                  value={attributeName}
+                  onChange={(event) => setAttributeName(event.target.value)}
+                  placeholder="Nombre"
+                />
+                <button type="button" className="ghost-button" onClick={() => void addAttribute("color")}>
+                  Agregar color
+                </button>
+                <button type="button" className="ghost-button" onClick={() => void addAttribute("size")}>
+                  Agregar talla
+                </button>
+              </div>
+              <div className="chips">
+                {selected.colors.map((color) => (
+                  <span key={color.id}>{color.name}</span>
+                ))}
+                {selected.sizes.map((size) => (
+                  <span key={size.id}>{size.name}</span>
+                ))}
+              </div>
+            </div>
+            <div className="create-form">
+              <h3>Inventario por combinación</h3>
+              {selected.inventory.map((item) => (
+                <label className="inventory-row" key={item.id}>
+                  {item.colorName}
+                  {item.sizeName ? ` · ${item.sizeName}` : ""}
+                  <input
+                    type="number"
+                    min="0"
+                    defaultValue={item.quantity}
+                    onBlur={(event) => void saveInventory(item, Number(event.target.value))}
+                  />
+                  <span>{item.isSoldOut ? "Agotado" : "Disponible"}</span>
+                </label>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-      <Link className="back-link" to="/catalogo">
-        ← Volver al catálogo
+        )}
+      </fieldset>
+      <Link className="back-link" to="/admin">
+        ← Volver a productos
       </Link>
     </section>
   );
@@ -803,18 +835,24 @@ function AdminAdvanced() {
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    void getSession().then((session) => setAuthenticated(session.authenticated));
+    void getSession().then((session) => {
+      setAuthenticated(session.authenticated);
+      setReady(true);
+    });
   }, []);
   return (
-    <AuthContext.Provider value={{ authenticated, setAuthenticated }}>
+    <AuthContext.Provider value={{ authenticated, ready, setAuthenticated }}>
       <Layout>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/catalogo" element={<Catalog />} />
-        <Route path="/producto/:id" element={<ProductDetailPage />} />
-        <Route path="/admin" element={<Admin />} />
-          <Route path="/admin/avanzado" element={<AdminAdvanced />} />
+          <Route path="/producto/:id" element={<ProductDetailPage />} />
+          <Route path="/admin" element={<AdminGate><AdminProducts /></AdminGate>} />
+          <Route path="/admin/productos/nuevo" element={<AdminGate><ProductFormRoute /></AdminGate>} />
+          <Route path="/admin/productos/:id" element={<AdminGate><ProductFormRoute /></AdminGate>} />
+          {ADVANCED_MANAGEMENT_ENABLED && <Route path="/admin/avanzado" element={<AdminAdvanced />} />}
         </Routes>
       </Layout>
     </AuthContext.Provider>

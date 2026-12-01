@@ -43,6 +43,20 @@ describe("public API", () => {
     expect(positive.body.availability).toBe("available");
   });
 
+  it("keeps advanced management endpoints disabled by default", async () => {
+    const agent = request.agent(app);
+    await agent.post("/api/auth/login").send({ username: "Admin", password: "Admin12345" });
+    const csrf = (await agent.get("/api/auth/csrf")).body.token as string;
+    for (const response of [
+      await agent.get("/api/admin/history"),
+      await agent.get("/api/admin/products/deleted"),
+      await agent.post("/api/admin/products/1/restore").set("x-csrf-token", csrf),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("FEATURE_DISABLED");
+    }
+  });
+
   it("rejects video links from unsupported domains", async () => {
     const agent = request.agent(app);
     await agent.post("/api/auth/login").send({ username: "Admin", password: "Admin12345" });

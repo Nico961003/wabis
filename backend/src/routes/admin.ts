@@ -44,6 +44,11 @@ adminRouter.use((req, res, next) => {
   next();
 });
 
+adminRouter.use(["/history", "/products/deleted", "/products/:id/restore"], (_req, res, next) => {
+  if (config.advancedManagementEnabled) return next();
+  res.status(404).json({ error: { code: "FEATURE_DISABLED", message: "Gestión avanzada deshabilitada." } });
+});
+
 adminRouter.get("/products", (req, res) => {
   res.json(
     listProducts({
