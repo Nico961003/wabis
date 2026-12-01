@@ -438,6 +438,7 @@ function Admin() {
         csrf,
       );
       setNewProduct({ name: "", description: "", price: "100", videoUrl: "" });
+      setError("");
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo crear el producto.");
@@ -451,19 +452,24 @@ function Admin() {
     event.preventDefault();
     if (!selected) return;
     const form = new FormData(event.currentTarget);
-    setSelected(
-      await updateProduct(
-        selected.id,
-        {
-          name: String(form.get("name")),
-          description: String(form.get("description")),
-          price: Number(form.get("price")),
-          videoUrl: String(form.get("videoUrl") || "") || null,
-        },
-        csrf,
-      ),
-    );
-    await load();
+    try {
+      setSelected(
+        await updateProduct(
+          selected.id,
+          {
+            name: String(form.get("name")),
+            description: String(form.get("description")),
+            price: Number(form.get("price")),
+            videoUrl: String(form.get("videoUrl") || "") || null,
+          },
+          csrf,
+        ),
+      );
+      setError("");
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudieron guardar los cambios.");
+    }
   };
   const addAttribute = async (kind: "color" | "size") => {
     if (!selected || !attributeName.trim()) return;

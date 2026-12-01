@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 import session from "express-session";
 import rateLimit from "express-rate-limit";
+import { ZodError } from "zod";
 import { config } from "./config.js";
 import { db, migrate } from "./db/database.js";
 import { authRouter } from "./routes/auth.js";
@@ -50,6 +51,13 @@ app.use("/api/products", productsRouter);
 app.use("/api/admin", requireAuth, adminRouter);
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error(error instanceof Error ? error.message : "Unhandled error");
+  if (error instanceof ZodError) {
+    const fields = [...new Set(error.issues.map((issue) => issue.path.join(".") || "cuerpo de la solicitud"))];
+    res.status(400).json({
+      error: { code: "VALIDATION_ERROR", message: `Datos inválidos en: ${fields.join(", ")}.`, fields },
+    });
+    return;
+  }
   res.status(400).json({ error: { code: "REQUEST_ERROR", message: "No se pudo procesar la solicitud." } });
 });
 

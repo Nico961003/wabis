@@ -4,9 +4,9 @@ const api = import.meta.env.VITE_API_URL ?? "/api";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, {
+    ...options,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    ...options,
   });
   if (!response.ok)
     throw new Error((await response.json().catch(() => null))?.error?.message ?? "No se pudo completar la solicitud.");
