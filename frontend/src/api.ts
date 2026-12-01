@@ -75,11 +75,18 @@ export function setProductStatus(
 export function createProduct(
   input: { name: string; description: string; price: number; videoUrl?: string | null },
   csrfToken: string,
-): Promise<ProductSummary> {
+): Promise<ProductDetail & { captureWarning?: string }> {
   return request("/admin/products", {
     method: "POST",
     headers: { "x-csrf-token": csrfToken },
     body: JSON.stringify(input),
+  });
+}
+
+export function captureVideoImages(productId: number, csrfToken: string): Promise<ProductDetail> {
+  return request(`/admin/products/${productId}/video-captures`, {
+    method: "POST",
+    headers: { "x-csrf-token": csrfToken },
   });
 }
 

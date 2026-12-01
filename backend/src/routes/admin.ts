@@ -1,16 +1,33 @@
 import { Router } from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
-import crypto from "node:crypto";
 import { z } from "zod";
 import multer from "multer";
-import sharp from "sharp";
 import { db } from "../db/database.js";
 import { config } from "../config.js";
 import { csrfMatches } from "./auth.js";
 import { getProduct, listProducts } from "../services/products.js";
 import { updateInventory } from "../services/inventory.js";
 import { recordAudit } from "../services/audit.js";
+import { MAX_PRODUCT_IMAGES, countProductImages, saveProductImages } from "../services/images.js";
+import { captureVideoFrames } from "../services/videoCapture.js";
+
+const VIDEO_CAPTURE_COUNT = 4;
+
+async function captureProductVideo(productId: number, productName: string, videoUrl: string): Promise<number> {
+  const slots = Math.min(VIDEO_CAPTURE_COUNT, MAX_PRODUCT_IMAGES - countProductImages(productId));
+  if (slots <= 0) throw new Error("El producto ya tiene el máximo de cinco imágenes.");
+  const frames = await captureVideoFrames(videoUrl, slots);
+  await saveProductImages(
+    productId,
+    frames.map((buffer, index) => ({
+      buffer,
+      originalName: `captura-video-${index + 1}.png`,
+      alt: `${productName} - captura ${index + 1}`,
+    })),
+  );
+  return frames.length;
+}
 
 export const adminRouter = Router();
 const upload = multer({
@@ -117,7 +134,7 @@ const productSchema = z.object({
   categoryNames: z.array(z.string().trim().min(1).max(80)).default([]),
 });
 
-adminRouter.post("/products", (req, res, next) => {
+adminRouter.post("/products", async (req, res, next) => {
   try {
     const body = productSchema.parse(req.body);
     const productId = db.transaction(() => {
@@ -145,7 +162,45 @@ adminRouter.post("/products", (req, res, next) => {
       return id;
     })();
     recordAudit(productId, req.session.userId, "product.created", body);
-    res.status(201).json(getProduct(productId));
+    let captureWarning: string | undefined;
+    if (body.videoUrl) {
+      try {
+        await captureProductVideo(productId, body.name, body.videoUrl);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : error);
+        captureWarning = "El producto se creó, pero no se pudieron capturar imágenes del video.";
+      }
+    }
+    res.status(201).json({ ...getProduct(productId), captureWarning });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.post("/products/:id/video-captures", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const product = db.prepare("SELECT name, video_url FROM products WHERE id = ? AND deleted_at IS NULL").get(id) as
+      | { name: string; video_url: string | null }
+      | undefined;
+    if (!product?.video_url) {
+      res.status(404).json({ error: { code: "NOT_FOUND", message: "El producto no existe o no tiene video." } });
+      return;
+    }
+    try {
+      const captured = await captureProductVideo(id, product.name, product.video_url);
+      recordAudit(id, req.session.userId, "product.video_captured", { captured });
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : error);
+      res.status(422).json({
+        error: {
+          code: "CAPTURE_FAILED",
+          message: error instanceof Error ? error.message : "No se pudieron capturar imágenes del video.",
+        },
+      });
+      return;
+    }
+    res.status(201).json(getProduct(id));
   } catch (error) {
     next(error);
   }
@@ -304,45 +359,15 @@ adminRouter.post("/products/:id/images", upload.array("images", 5), async (req, 
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Producto no encontrado." } });
       return;
     }
-    const current = (
-      db.prepare("SELECT COUNT(*) AS count FROM product_images WHERE product_id = ?").get(productId) as {
-        count: number;
-      }
-    ).count;
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-    if (current + files.length > 5) {
+    if (countProductImages(productId) + files.length > MAX_PRODUCT_IMAGES) {
       res.status(400).json({ error: { code: "IMAGE_LIMIT", message: "Cada producto admite hasta cinco imágenes." } });
       return;
     }
-    const productDir = path.join(config.uploadDir, String(productId));
-    await fs.mkdir(productDir, { recursive: true });
-    const insert = db.prepare(
-      "INSERT INTO product_images (product_id, file_name, thumbnail_file_name, original_name, alt, is_primary, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    await saveProductImages(
+      productId,
+      files.map((file) => ({ buffer: file.buffer, originalName: file.originalname })),
     );
-    const created: string[] = [];
-    for (const file of files) {
-      const id = crypto.randomUUID();
-      const fileName = `${id}.webp`;
-      const thumbnailName = `${id}-thumb.webp`;
-      await sharp(file.buffer).rotate().webp({ quality: 86 }).toFile(path.join(productDir, fileName));
-      await sharp(file.buffer)
-        .rotate()
-        .resize({ width: 480, withoutEnlargement: true })
-        .webp({ quality: 78 })
-        .toFile(path.join(productDir, thumbnailName));
-      const storedFile = `${productId}/${fileName}`;
-      const storedThumb = `${productId}/${thumbnailName}`;
-      insert.run(
-        productId,
-        storedFile,
-        storedThumb,
-        file.originalname,
-        file.originalname,
-        current + created.length === 0 ? 1 : 0,
-        current + created.length,
-      );
-      created.push(storedFile);
-    }
     res.status(201).json(getProduct(productId));
   } catch (error) {
     next(error);

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
-  createCategory,
+  captureVideoImages,
   createColor,
   createProduct,
   createVariant,
@@ -398,7 +398,8 @@ function Admin() {
   const [selected, setSelected] = useState<ProductDetail | null>(null);
   const [newProduct, setNewProduct] = useState({ name: "", description: "", price: "100", videoUrl: "" });
   const [attributeName, setAttributeName] = useState("");
-  const [categoryName, setCategoryName] = useState("");
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
   const [variantName, setVariantName] = useState("");
   const [variantPrice, setVariantPrice] = useState("");
   const load = () =>
@@ -421,14 +422,16 @@ function Admin() {
     }
   };
   const toggle = async (product: ProductSummary) => {
-    if (product.status === "active" && !window.confirm(`¿Inactivar ${product.name}?`)) return;
+    if (product.status === "active" && !window.confirm(`¿Desactivar ${product.name}?`)) return;
     await setProductStatus(product.id, product.status === "active" ? "inactive" : "active", undefined, csrf);
     await load();
   };
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
+    setBusy(newProduct.videoUrl ? "Creando producto y capturando imágenes del video..." : "Creando producto...");
+    setNotice("");
     try {
-      await createProduct(
+      const { captureWarning, ...created } = await createProduct(
         {
           name: newProduct.name,
           description: newProduct.description,
@@ -438,10 +441,28 @@ function Admin() {
         csrf,
       );
       setNewProduct({ name: "", description: "", price: "100", videoUrl: "" });
-      setError("");
+      setSelected(created);
+      setError(captureWarning ?? "");
+      if (!captureWarning && created.images.length) setNotice(`Se capturaron ${created.images.length} imágenes del video.`);
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo crear el producto.");
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleCapture = async () => {
+    if (!selected) return;
+    setBusy("Capturando imágenes del video...");
+    setNotice("");
+    try {
+      setSelected(await captureVideoImages(selected.id, csrf));
+      setError("");
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudieron capturar imágenes del video.");
+    } finally {
+      setBusy("");
     }
   };
   const selectProduct = async (product: ProductSummary) => setSelected(await getAdminProduct(String(product.id)));
@@ -483,11 +504,6 @@ function Admin() {
     const result = await updateInventory(selected.id, item.colorId, item.sizeId, quantity, csrf);
     setSelected(result.product);
     await load();
-  };
-  const addCategory = async () => {
-    if (!categoryName.trim()) return;
-    await createCategory(categoryName, csrf);
-    setCategoryName("");
   };
   const addVariant = async () => {
     if (!selected || !variantName.trim()) return;
@@ -566,20 +582,12 @@ function Admin() {
           onChange={(event) => setNewProduct({ ...newProduct, videoUrl: event.target.value })}
           placeholder="Enlace TikTok o Instagram (opcional)"
         />
-        <button className="button" type="submit">
+        <button className="button" type="submit" disabled={Boolean(busy)}>
           Crear producto
         </button>
       </form>
-      <div className="inline-form category-form">
-        <input
-          value={categoryName}
-          onChange={(event) => setCategoryName(event.target.value)}
-          placeholder="Nueva categoría"
-        />
-        <button type="button" className="ghost-button" onClick={() => void addCategory()}>
-          Agregar categoría
-        </button>
-      </div>
+      {busy && <p className="notice">{busy}</p>}
+      {notice && <p className="notice">{notice}</p>}
       {error && <p className="notice error">{error}</p>}
       <div className="admin-list">
         {products.map((product) => (
@@ -592,7 +600,7 @@ function Admin() {
               </span>
             </button>
             <button className="ghost-button" onClick={() => toggle(product)}>
-              {product.status === "active" ? "Inactivar" : "Activar"}
+              {product.status === "active" ? "Desactivar" : "Activar"}
             </button>
           </article>
         ))}
@@ -612,6 +620,16 @@ function Admin() {
           <div className="media-editor">
             <h3>Imágenes</h3>
             <input type="file" accept="image/png,image/jpeg" multiple onChange={handleImages} />
+            {selected.videoUrl && (
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={Boolean(busy)}
+                onClick={() => void handleCapture()}
+              >
+                Capturar imágenes del video
+              </button>
+            )}
             <div className="admin-images">
               {selected.images.map((image) => (
                 <div className="admin-image-item" key={image.id}>
