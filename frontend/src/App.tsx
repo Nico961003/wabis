@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
@@ -27,7 +27,15 @@ import qrImage from "./assets/instagram-qr.svg";
 
 function SunIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2 12h2M20 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" />
     </svg>
@@ -109,16 +117,17 @@ function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-function getVideoEmbedUrl(videoUrl: string): string | null {
+function getVideoEmbedUrl(videoUrl: string, loop = true): string | null {
   try {
     const url = new URL(videoUrl);
     const tiktokMatch = url.pathname.match(/\/video\/(\d+)/);
     if (url.hostname.endsWith("tiktok.com") && tiktokMatch?.[1]) {
-      return `https://www.tiktok.com/player/v1/${tiktokMatch[1]}?autoplay=1&loop=1&controls=1&music_info=1&description=1`;
+      return `https://www.tiktok.com/player/v1/${tiktokMatch[1]}?autoplay=1&loop=${loop ? 1 : 0}&controls=1&music_info=1&description=1`;
     }
     if (url.hostname.endsWith("instagram.com")) {
       const instagramMatch = url.pathname.match(/\/(?:reel|p)\/([^/]+)/);
-      if (instagramMatch?.[1]) return `https://www.instagram.com/${url.pathname.split("/")[1]}/${instagramMatch[1]}/embed`;
+      if (instagramMatch?.[1])
+        return `https://www.instagram.com/${url.pathname.split("/")[1]}/${instagramMatch[1]}/embed`;
     }
   } catch {
     return null;
@@ -126,25 +135,72 @@ function getVideoEmbedUrl(videoUrl: string): string | null {
   return null;
 }
 
-function ProductMedia({ product }: { product: ProductSummary }) {
-  const [playing, setPlaying] = useState(Boolean(product.videoUrl));
-  const embedUrl = product.videoUrl ? getVideoEmbedUrl(product.videoUrl) : null;
-  const image = product.images[0];
+const DEFAULT_VIDEO_VOLUME = 20;
 
+function useTikTokPlayer(iframeRef: React.RefObject<HTMLIFrameElement | null>, onEnded?: () => void) {
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
   useEffect(() => {
-    setPlaying(Boolean(product.videoUrl));
-  }, [product.videoUrl]);
+    const send = (type: string, value?: number) =>
+      iframeRef.current?.contentWindow?.postMessage({ type, value, "x-tiktok-player": true }, "*");
+    const unmute = () => {
+      send("setVolume", DEFAULT_VIDEO_VOLUME);
+      send("unMute");
+    };
+    let started = false;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow || !event.data?.["x-tiktok-player"]) return;
+      const { type, value } = event.data as { type: string; value?: number };
+      if (type === "onPlayerReady") {
+        started = false;
+        send("setVolume", DEFAULT_VIDEO_VOLUME);
+      }
+      if (type === "onStateChange" && value === 1 && !started) {
+        started = true;
+        if (navigator.userActivation?.hasBeenActive ?? true) unmute();
+        else {
+          window.addEventListener("pointerdown", unmute, { once: true });
+          window.addEventListener("keydown", unmute, { once: true });
+        }
+      }
+      if (type === "onStateChange" && value === 0) onEndedRef.current?.();
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pointerdown", unmute);
+      window.removeEventListener("keydown", unmute);
+    };
+  }, [iframeRef]);
+}
+
+function ProductMedia({
+  product,
+  playing,
+  onToggle,
+  onEnded,
+}: {
+  product: ProductSummary;
+  playing: boolean;
+  onToggle: () => void;
+  onEnded: () => void;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const embedUrl = product.videoUrl ? getVideoEmbedUrl(product.videoUrl, false) : null;
+  const image = product.images[0];
+  useTikTokPlayer(iframeRef, onEnded);
 
   const toggleVideo = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    setPlaying((value) => !value);
+    onToggle();
   };
 
   return (
     <div className="product-image">
       {playing && embedUrl ? (
         <iframe
+          ref={iframeRef}
           className="product-video"
           src={embedUrl}
           title={`Video de ${product.name}`}
@@ -171,10 +227,20 @@ function ProductMedia({ product }: { product: ProductSummary }) {
   );
 }
 
-function ProductCard({ product }: { product: ProductSummary }) {
+function ProductCard({
+  product,
+  playing,
+  onToggle,
+  onEnded,
+}: {
+  product: ProductSummary;
+  playing: boolean;
+  onToggle: () => void;
+  onEnded: () => void;
+}) {
   return (
     <Link className="product-card" to={`/producto/${product.id}`}>
-      <ProductMedia product={product} />
+      <ProductMedia product={product} playing={playing} onToggle={onToggle} onEnded={onEnded} />
       <div className="product-card-content">
         <div className="eyebrow">{product.categories.join(" · ") || "Maxisudadera"}</div>
         <h3>{product.name}</h3>
@@ -184,6 +250,25 @@ function ProductCard({ product }: { product: ProductSummary }) {
     </Link>
   );
 }
+
+function SearchIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.2-3.2" />
+    </svg>
+  );
+}
+
+const hasVideo = (product: ProductSummary) => Boolean(product.videoUrl && getVideoEmbedUrl(product.videoUrl));
 
 const PAGE_SIZE = 6;
 
@@ -209,7 +294,13 @@ function Home() {
           <h1>Suave, amplia, muy tú.</h1>
           <p>Descubre maxisudaderas para sentirte cómoda sin dejar de expresarte.</p>
         </div>
-        <a className="qr-badge" href={INSTAGRAM_URL} target="_blank" rel="noreferrer" aria-label="Abrir Instagram @karyolyshop">
+        <a
+          className="qr-badge"
+          href={INSTAGRAM_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Abrir Instagram @karyolyshop"
+        >
           <span className="qr-badge-card">
             <img src={qrImage} alt="Código QR de Instagram @karyolyshop" width={380} height={442} />
           </span>
@@ -230,7 +321,9 @@ function Home() {
 
 function Catalog() {
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [search, setSearch] = useState("");
   const [sort, setSort] = useState("");
+  const [playingId, setPlayingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -238,6 +331,7 @@ function Catalog() {
   useEffect(() => {
     setLoading(true);
     const params = new URLSearchParams();
+    if (search) params.set("search", search);
     if (sort) params.set("sort", sort);
     params.set("page", String(page));
     params.set("pageSize", String(PAGE_SIZE));
@@ -247,13 +341,16 @@ function Catalog() {
         if (ignore) return;
         setProducts(data.items);
         setTotalPages(data.totalPages);
+        setPlayingId(data.items.find(hasVideo)?.id ?? null);
       })
       .catch((reason: Error) => !ignore && setError(reason.message))
       .finally(() => !ignore && setLoading(false));
     return () => {
       ignore = true;
     };
-  }, [sort, page]);
+  }, [search, sort, page]);
+  const playNext = (id: number) =>
+    setPlayingId(products.slice(products.findIndex((item) => item.id === id) + 1).find(hasVideo)?.id ?? null);
   return (
     <section className="catalog-page">
       <div className="catalog-toolbar">
@@ -263,6 +360,18 @@ function Catalog() {
         </div>
       </div>
       <div className="filter-bar">
+        <label className="search-field">
+          <SearchIcon />
+          <input
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Buscar maxisudaderas..."
+            aria-label="Buscar productos"
+          />
+        </label>
         <select
           className="filter-select"
           value={sort}
@@ -282,7 +391,13 @@ function Catalog() {
       {!loading && !error && products.length === 0 && <p className="notice">Aún no hay productos disponibles.</p>}
       <div className="product-grid">
         {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            playing={playingId === product.id}
+            onToggle={() => setPlayingId((current) => (current === product.id ? null : product.id))}
+            onEnded={() => playNext(product.id)}
+          />
         ))}
       </div>
       {totalPages > 1 && (
@@ -300,11 +415,7 @@ function Catalog() {
               {number}
             </button>
           ))}
-          <button
-            className="ghost-button"
-            disabled={page === totalPages}
-            onClick={() => setPage((value) => value + 1)}
-          >
+          <button className="ghost-button" disabled={page === totalPages} onClick={() => setPage((value) => value + 1)}>
             Siguiente
           </button>
         </nav>
@@ -316,6 +427,8 @@ function Catalog() {
 function ProductDetailPage() {
   const { id } = useParams();
   const [product, setProduct] = useState<ProductDetail | null>(null);
+  const videoRef = useRef<HTMLIFrameElement>(null);
+  useTikTokPlayer(videoRef);
   useEffect(() => {
     if (id)
       getProduct(id)
@@ -333,6 +446,7 @@ function ProductDetailPage() {
           {product.videoUrl && getVideoEmbedUrl(product.videoUrl) && (
             <div className="detail-video">
               <iframe
+                ref={videoRef}
                 src={getVideoEmbedUrl(product.videoUrl) ?? undefined}
                 title={`Video de ${product.name}`}
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -868,9 +982,30 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/catalogo" element={<Catalog />} />
           <Route path="/producto/:id" element={<ProductDetailPage />} />
-          <Route path="/admin" element={<AdminGate><AdminProducts /></AdminGate>} />
-          <Route path="/admin/productos/nuevo" element={<AdminGate><ProductFormRoute /></AdminGate>} />
-          <Route path="/admin/productos/:id" element={<AdminGate><ProductFormRoute /></AdminGate>} />
+          <Route
+            path="/admin"
+            element={
+              <AdminGate>
+                <AdminProducts />
+              </AdminGate>
+            }
+          />
+          <Route
+            path="/admin/productos/nuevo"
+            element={
+              <AdminGate>
+                <ProductFormRoute />
+              </AdminGate>
+            }
+          />
+          <Route
+            path="/admin/productos/:id"
+            element={
+              <AdminGate>
+                <ProductFormRoute />
+              </AdminGate>
+            }
+          />
           {ADVANCED_MANAGEMENT_ENABLED && <Route path="/admin/avanzado" element={<AdminAdvanced />} />}
         </Routes>
       </Layout>
