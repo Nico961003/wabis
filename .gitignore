@@ -26,3 +26,4 @@ Mobile/android/app/src/main/assets/public/
 Mobile/android/app/src/main/assets/capacitor.config.json
 Mobile/android/app/src/main/assets/capacitor.plugins.json
 Mobile/android/capacitor-cordova-android-plugins/
+*.apk
