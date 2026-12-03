@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as CapacitorApp } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
   createProduct,
@@ -117,43 +118,6 @@ function Layout({ children }: { children: React.ReactNode }) {
       <footer>© {new Date().getFullYear()} Wabis. Todos los derechos reservados.</footer>
     </div>
   );
-}
-
-const DEFAULT_VIDEO_VOLUME = 20;
-
-function useTikTokPlayer(iframeRef: React.RefObject<HTMLIFrameElement | null>, active = true) {
-  useEffect(() => {
-    if (!active) return;
-    const send = (type: string, value?: number) =>
-      iframeRef.current?.contentWindow?.postMessage({ type, value, "x-tiktok-player": true }, "*");
-    const unmute = () => {
-      send("setVolume", DEFAULT_VIDEO_VOLUME);
-      send("unMute");
-    };
-    let started = false;
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow || !event.data?.["x-tiktok-player"]) return;
-      const { type, value } = event.data as { type: string; value?: number };
-      if (type === "onPlayerReady") {
-        started = false;
-        send("setVolume", DEFAULT_VIDEO_VOLUME);
-      }
-      if (type === "onStateChange" && value === 1 && !started) {
-        started = true;
-        if (navigator.userActivation?.hasBeenActive ?? true) unmute();
-        else {
-          window.addEventListener("pointerdown", unmute, { once: true });
-          window.addEventListener("keydown", unmute, { once: true });
-        }
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => {
-      window.removeEventListener("message", onMessage);
-      window.removeEventListener("pointerdown", unmute);
-      window.removeEventListener("keydown", unmute);
-    };
-  }, [iframeRef, active]);
 }
 
 function ProductMedia({ product }: { product: ProductSummary }) {
@@ -347,33 +311,23 @@ function Catalog() {
   );
 }
 
+function openVideo(url: string) {
+  void Browser.open({ url });
+}
+
 function DetailVideo({ product }: { product: ProductDetail }) {
   const online = useOnline();
-  const [playing, setPlaying] = useState(false);
-  const videoRef = useRef<HTMLIFrameElement>(null);
-  const embedUrl = product.videoUrl ? getVideoEmbedUrl(product.videoUrl) : null;
-  useTikTokPlayer(videoRef, playing);
-  if (!embedUrl) return null;
+  if (!product.videoUrl || !getVideoEmbedUrl(product.videoUrl)) return null;
   if (!online)
     return <p className="notice">Sin conexión: el video de este producto estará disponible cuando haya internet.</p>;
+  const url = product.videoUrl;
   const poster = product.images[0];
   return (
     <div className="detail-video">
-      {playing ? (
-        <iframe
-          ref={videoRef}
-          src={embedUrl}
-          title={`Video de ${product.name}`}
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-          referrerPolicy="strict-origin-when-cross-origin"
-        />
-      ) : (
-        <button type="button" className="video-poster" onClick={() => setPlaying(true)} aria-label="Reproducir video">
-          {poster && <img src={poster.url} alt="" />}
-          <span className="video-toggle video-badge">▶</span>
-        </button>
-      )}
+      <button type="button" className="video-poster" onClick={() => openVideo(url)} aria-label="Reproducir video">
+        {poster && <img src={poster.url} alt="" />}
+        <span className="video-toggle video-badge">▶</span>
+      </button>
     </div>
   );
 }
@@ -420,9 +374,9 @@ function ProductDetailPage() {
           <p>{product.description}</p>
           {product.availability === "sold_out" && <div className="notice">Actualmente agotada.</div>}
           {product.videoUrl && online && (
-            <a className="button" href={product.videoUrl} target="_blank" rel="noreferrer">
+            <button type="button" className="button" onClick={() => openVideo(product.videoUrl!)}>
               Ver video del producto ↗
-            </a>
+            </button>
           )}
         </div>
       </div>
