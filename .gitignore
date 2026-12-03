@@ -17,3 +17,12 @@ backend/uploads/*
 frontend/dist/
 backend/dist/
 coverage/
+Mobile/dist/
+Mobile/android/.gradle/
+Mobile/android/build/
+Mobile/android/app/build/
+Mobile/android/local.properties
+Mobile/android/app/src/main/assets/public/
+Mobile/android/app/src/main/assets/capacitor.config.json
+Mobile/android/app/src/main/assets/capacitor.plugins.json
+Mobile/android/capacitor-cordova-android-plugins/
