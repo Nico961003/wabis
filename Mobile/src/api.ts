@@ -6,7 +6,8 @@ import { cleanExpiredProducts } from "./services/cleanup";
 import { shareFile } from "./services/device";
 import { toApiError, notFound } from "./services/errors";
 import { processImageFile } from "./services/imageProcessing";
-import { saveProductImages } from "./services/images";
+import { MAX_PRODUCT_IMAGES, countProductImages, saveProductImages } from "./services/images";
+import { VIDEO_CAPTURE_COUNT, captureVideoFrames } from "./services/videoCapture";
 import { getProduct as loadProduct, listProducts } from "./services/products";
 
 async function call<T>(work: (ctx: catalog.CatalogContext) => Promise<T>): Promise<T> {
@@ -85,8 +86,45 @@ export function createProduct(input: {
   description: string;
   price: number;
   videoUrl?: string | null;
-}): Promise<ProductDetail> {
-  return call((ctx) => catalog.createProduct(ctx, input));
+}): Promise<ProductDetail & { captureWarning?: string }> {
+  return call(async (ctx) => {
+    const product = await catalog.createProduct(ctx, input);
+    if (!product.videoUrl) return product;
+    try {
+      return await captureFromVideo(ctx, product.id, product.name, product.videoUrl);
+    } catch (error) {
+      console.error(error);
+      return {
+        ...product,
+        captureWarning: `El producto se creó, pero no se pudieron capturar imágenes del video: ${toApiError(error).message}`,
+      };
+    }
+  });
+}
+
+async function captureFromVideo(
+  ctx: catalog.CatalogContext,
+  productId: number,
+  name: string,
+  videoUrl: string,
+): Promise<ProductDetail> {
+  const slots = Math.min(VIDEO_CAPTURE_COUNT, MAX_PRODUCT_IMAGES - (await countProductImages(ctx.db, productId)));
+  if (slots <= 0) throw new Error("El producto ya tiene el máximo de cinco imágenes.");
+  const frames = await captureVideoFrames(videoUrl, slots);
+  const processed = [];
+  for (const [index, frame] of frames.entries())
+    processed.push({ ...(await processImageFile(frame)), alt: `${name} - captura ${index + 1}` });
+  await saveProductImages(ctx.db, ctx.files, productId, processed);
+  return (await loadProduct(ctx.db, ctx.files, productId))!;
+}
+
+export function captureVideoImages(productId: number): Promise<ProductDetail> {
+  return call(async (ctx) => {
+    const product = await loadProduct(ctx.db, ctx.files, productId);
+    if (!product) throw notFound();
+    if (!product.videoUrl) throw new Error("El producto no tiene video.");
+    return captureFromVideo(ctx, productId, product.name, product.videoUrl);
+  });
 }
 
 export function updateProduct(

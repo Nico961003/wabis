@@ -5,6 +5,7 @@ import { AppLauncher } from "@capacitor/app-launcher";
 import { Browser } from "@capacitor/browser";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
+  captureVideoImages,
   createProduct,
   createSize,
   createVariant,
@@ -647,13 +648,18 @@ function ProductFormPage({ productId }: { productId?: string }) {
         "No se pudieron guardar los cambios.",
       );
     void run(
-      "Creando producto...",
+      input.videoUrl ? "Creando producto y capturando imágenes del video..." : "Creando producto...",
       async () => {
         try {
-          const created = await createProduct(input);
+          const { captureWarning, ...created } = await createProduct(input);
+          if (captureWarning) window.alert(captureWarning);
           navigate("/admin", {
             replace: true,
-            state: { notice: `Producto "${created.name}" creado correctamente.` },
+            state: {
+              notice: `Producto "${created.name}" creado correctamente.${
+                created.images.length && created.videoUrl ? ` Se capturaron ${created.images.length} imágenes del video.` : ""
+              }`,
+            },
           });
         } catch (reason) {
           window.alert(`No se pudo crear el producto: ${reason instanceof Error ? reason.message : "error desconocido."}`);
@@ -663,6 +669,16 @@ function ProductFormPage({ productId }: { productId?: string }) {
       "No se pudo crear el producto.",
     );
   };
+  const handleCapture = () =>
+    selected &&
+    void run(
+      "Capturando imágenes del video...",
+      async () => {
+        applyProduct(await captureVideoImages(selected.id));
+        setNotice("Imágenes capturadas.");
+      },
+      "No se pudieron capturar imágenes del video.",
+    );
   const handleImages = (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
     const files = Array.from(input.files ?? []);
@@ -775,6 +791,16 @@ function ProductFormPage({ productId }: { productId?: string }) {
                 onChange={handleImages}
                 disabled={selected.images.length >= 5}
               />
+              {selected.videoUrl && (
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={handleCapture}
+                  disabled={selected.images.length >= 5 || Boolean(busy)}
+                >
+                  Capturar imágenes del video
+                </button>
+              )}
               <div className="admin-images">
                 {selected.images.map((image) => (
                   <div className="admin-image-item" key={image.id}>
