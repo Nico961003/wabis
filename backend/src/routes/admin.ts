@@ -13,7 +13,7 @@ import { MAX_PRODUCT_IMAGES, countProductImages, saveProductImages } from "../se
 import { captureVideoFrames } from "../services/videoCapture.js";
 import { isAllowedVideoHost, normalizeVideoUrl } from "../services/videoUrl.js";
 
-const VIDEO_CAPTURE_COUNT = 4;
+const VIDEO_CAPTURE_COUNT = 3;
 
 async function captureProductVideo(productId: number, productName: string, videoUrl: string): Promise<number> {
   const slots = Math.min(VIDEO_CAPTURE_COUNT, MAX_PRODUCT_IMAGES - countProductImages(productId));

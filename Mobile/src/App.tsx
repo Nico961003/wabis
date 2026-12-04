@@ -340,20 +340,24 @@ function ImageViewer({
   useEffect(() => {
     const track = trackRef.current;
     if (track) track.scrollTo({ left: startIndex * track.clientWidth });
+  }, [startIndex]);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowLeft") goTo(Math.max(0, index - 1));
       if (event.key === "ArrowRight") goTo(Math.min(images.length - 1, index + 1));
     };
     window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [images.length, index, onClose]);
+  useEffect(() => {
     const back = CapacitorApp.addListener("backButton", onClose);
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       void back.then((entry) => entry.remove());
       document.body.style.overflow = "";
     };
-  }, [startIndex, images.length, index, onClose]);
+  }, [onClose]);
   return (
     <div className="image-viewer" role="dialog" aria-modal="true" aria-label="Galería de imágenes">
       <button type="button" className="viewer-close" onClick={onClose} aria-label="Cerrar">
