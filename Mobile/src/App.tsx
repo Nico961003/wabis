@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { App as CapacitorApp } from "@capacitor/app";
+import { AppLauncher } from "@capacitor/app-launcher";
 import { Browser } from "@capacitor/browser";
 import type { ProductDetail, ProductSummary } from "@wabis/shared";
 import {
@@ -311,8 +312,82 @@ function Catalog() {
   );
 }
 
-function openVideo(url: string) {
-  void Browser.open({ url });
+async function openVideo(url: string) {
+  try {
+    const { completed } = await AppLauncher.openUrl({ url });
+    if (completed) return;
+  } catch {
+    // Sin app o navegador que resuelva el enlace: se usa la pestaña del navegador.
+  }
+  await Browser.open({ url });
+}
+
+function ImageViewer({
+  images,
+  startIndex,
+  onClose,
+}: {
+  images: ProductDetail["images"];
+  startIndex: number;
+  onClose: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(startIndex);
+  const goTo = (target: number) => {
+    const track = trackRef.current;
+    if (track) track.scrollTo({ left: target * track.clientWidth, behavior: "smooth" });
+  };
+  useEffect(() => {
+    const track = trackRef.current;
+    if (track) track.scrollTo({ left: startIndex * track.clientWidth });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowLeft") goTo(Math.max(0, index - 1));
+      if (event.key === "ArrowRight") goTo(Math.min(images.length - 1, index + 1));
+    };
+    window.addEventListener("keydown", onKey);
+    const back = CapacitorApp.addListener("backButton", onClose);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      void back.then((entry) => entry.remove());
+      document.body.style.overflow = "";
+    };
+  }, [startIndex, images.length, index, onClose]);
+  return (
+    <div className="image-viewer" role="dialog" aria-modal="true" aria-label="Galería de imágenes">
+      <button type="button" className="viewer-close" onClick={onClose} aria-label="Cerrar">
+        ✕
+      </button>
+      <span className="viewer-count">
+        {index + 1} / {images.length}
+      </span>
+      <div
+        ref={trackRef}
+        className="viewer-track"
+        onScroll={(event) => {
+          const { scrollLeft, clientWidth } = event.currentTarget;
+          if (clientWidth) setIndex(Math.round(scrollLeft / clientWidth));
+        }}
+      >
+        {images.map((image) => (
+          <div className="viewer-slide" key={image.id}>
+            <img src={image.url} alt={image.alt || ""} />
+          </div>
+        ))}
+      </div>
+      {index > 0 && (
+        <button type="button" className="viewer-nav prev" onClick={() => goTo(index - 1)} aria-label="Anterior">
+          ‹
+        </button>
+      )}
+      {index < images.length - 1 && (
+        <button type="button" className="viewer-nav next" onClick={() => goTo(index + 1)} aria-label="Siguiente">
+          ›
+        </button>
+      )}
+    </div>
+  );
 }
 
 function DetailVideo({ product }: { product: ProductDetail }) {
@@ -337,6 +412,8 @@ function ProductDetailPage() {
   const online = useOnline();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [error, setError] = useState("");
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const closeViewer = useCallback(() => setViewerIndex(null), []);
   useEffect(() => {
     if (id)
       getProduct(id)
@@ -362,7 +439,17 @@ function ProductDetailPage() {
         <div className="detail-gallery">
           <DetailVideo product={product} />
           {product.images.length ? (
-            product.images.map((image) => <img key={image.id} src={image.url} alt={image.alt || product.name} />)
+            product.images.map((image, position) => (
+              <button
+                type="button"
+                className="gallery-item"
+                key={image.id}
+                onClick={() => setViewerIndex(position)}
+                aria-label={`Ver imagen ${position + 1} en pantalla completa`}
+              >
+                <img src={image.url} alt={image.alt || product.name} />
+              </button>
+            ))
           ) : (
             <div className="product-image large">Wabis</div>
           )}
@@ -380,6 +467,7 @@ function ProductDetailPage() {
           )}
         </div>
       </div>
+      {viewerIndex !== null && <ImageViewer images={product.images} startIndex={viewerIndex} onClose={closeViewer} />}
     </section>
   );
 }
