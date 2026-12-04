@@ -477,6 +477,7 @@ function ProductDetailPage() {
 }
 
 function AdminProducts() {
+  const flash = useLocation().state as { notice?: string } | null;
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -517,6 +518,7 @@ function AdminProducts() {
           Nuevo producto
         </Link>
       </div>
+      {flash?.notice && <p className="notice success">{flash.notice}</p>}
       <div className="chips" aria-label="Resumen de productos">
         <span>Activos: {active.length}</span>
         <span>Agotados: {soldOut.length}</span>
@@ -647,11 +649,16 @@ function ProductFormPage({ productId }: { productId?: string }) {
     void run(
       "Creando producto...",
       async () => {
-        const created = await createProduct(input);
-        navigate(`/admin/productos/${created.id}`, {
-          replace: true,
-          state: { notice: "Producto creado. Ahora puedes agregar imágenes, tallas y existencias." },
-        });
+        try {
+          const created = await createProduct(input);
+          navigate("/admin", {
+            replace: true,
+            state: { notice: `Producto "${created.name}" creado correctamente.` },
+          });
+        } catch (reason) {
+          window.alert(`No se pudo crear el producto: ${reason instanceof Error ? reason.message : "error desconocido."}`);
+          throw reason;
+        }
       },
       "No se pudo crear el producto.",
     );

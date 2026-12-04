@@ -175,3 +175,4 @@ input::placeholder, textarea::placeholder { color: inherit; opacity: .55; }
   .product-card-content { padding: .7rem; }
   .hero h1 { font-size: 3.5rem; }
 }
+.notice.success { color: #2f7d4f; font-weight: 600; padding: 1rem 0; }

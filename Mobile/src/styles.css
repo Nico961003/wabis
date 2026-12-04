@@ -200,3 +200,4 @@ html { -webkit-tap-highlight-color: transparent; }
 .viewer-nav.prev { left: .75rem; }
 .viewer-nav.next { right: .75rem; }
 @media (pointer: coarse) { .viewer-nav { display: none; } }
+.notice.success { color: #2f7d4f; font-weight: 600; padding: 1rem 0; }

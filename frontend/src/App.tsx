@@ -538,6 +538,7 @@ function AdminGate({ children }: { children: React.ReactNode }) {
 }
 
 function AdminProducts() {
+  const flash = useLocation().state as { notice?: string } | null;
   const { setAuthenticated } = useContext(AuthContext);
   const csrf = useAdminCsrf();
   const [products, setProducts] = useState<ProductSummary[]>([]);
@@ -564,6 +565,7 @@ function AdminProducts() {
           Nuevo producto
         </Link>
       </div>
+      {flash?.notice && <p className="notice success">{flash.notice}</p>}
       {loading ? (
         <p className="notice">Cargando productos...</p>
       ) : products.length === 0 ? (
@@ -681,16 +683,21 @@ function ProductFormPage({ productId }: { productId?: string }) {
     void run(
       input.videoUrl ? "Creando producto y capturando imágenes del video..." : "Creando producto...",
       async () => {
-        const { captureWarning, ...created } = await createProduct(input, csrf);
-        navigate(`/admin/productos/${created.id}`, {
-          replace: true,
-          state: {
-            error: captureWarning,
-            notice: created.images.length
-              ? `Producto creado. Se capturaron ${created.images.length} imágenes del video.`
-              : "Producto creado.",
-          },
-        });
+        try {
+          const { captureWarning, ...created } = await createProduct(input, csrf);
+          if (captureWarning) window.alert(captureWarning);
+          navigate("/admin", {
+            replace: true,
+            state: {
+              notice: `Producto "${created.name}" creado correctamente.${
+                created.images.length ? ` Se capturaron ${created.images.length} imágenes del video.` : ""
+              }`,
+            },
+          });
+        } catch (reason) {
+          window.alert(`No se pudo crear el producto: ${reason instanceof Error ? reason.message : "error desconocido."}`);
+          throw reason;
+        }
       },
       "No se pudo crear el producto.",
     );
